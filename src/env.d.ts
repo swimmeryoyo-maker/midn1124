@@ -8,6 +8,7 @@ declare namespace App {
 
 interface Env {
   DB: D1Database;
+  CHAT_ROOM: DurableObjectNamespace<import('./durable-objects/ChatRoom').ChatRoom>;
   ASSETS: Fetcher;
   APP_NAME?: string;
   SESSION_SECRET?: string;

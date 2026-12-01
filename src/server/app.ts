@@ -15,6 +15,15 @@ import {
   parseAvailabilitySchedule,
   type WeekSchedule,
 } from '../lib/db';
+import { TEAM_LOBBY_ROOM_NAME, type ChatMessageItem } from '../durable-objects/ChatRoom';
+import {
+  deleteUserProfile,
+  getAllUserProfiles,
+  getUserProfile,
+  MAX_AVATAR_DATA_URL_LENGTH,
+  MAX_DISPLAY_NAME_LENGTH,
+  upsertUserProfile,
+} from '../lib/profiles';
 import {
   formatTwFull,
   formatTwIso,
@@ -60,6 +69,24 @@ function getTimeMeta() {
     thisWeekDates: thisWeek,
     nextWeekDates: nextWeek,
   };
+}
+
+function getChatStub(env: Env) {
+  return env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(TEAM_LOBBY_ROOM_NAME));
+}
+
+async function fetchChatUnreadFromDO(env: Env, username: string): Promise<number> {
+  if (!env.CHAT_ROOM) return 0;
+  try {
+    const url = new URL('https://chat.internal/unread');
+    url.searchParams.set('username', username);
+    const res = await getChatStub(env).fetch(url.toString());
+    if (!res.ok) return 0;
+    const data = (await res.json()) as { unreadCount?: number };
+    return Number(data.unreadCount || 0);
+  } catch {
+    return 0;
+  }
 }
 
 export const app = new Hono<AppEnv>().basePath('/api');
@@ -231,17 +258,20 @@ app.get('/bootstrap', async (c) => {
   const distWeekType = c.req.query('distWeekType') || '下週調查表';
   const selectedProjectId = c.req.query('projectId') || '';
 
-  const [members, todosRow, projects, availData, draftRows] = await Promise.all([
-    getMemberList(c.env.DB),
-    c.env.DB.prepare("SELECT value FROM settings WHERE key = 'todos'").first<{
-      value: string;
-    }>(),
-    getProjects(c.env.DB, category),
-    getAvailabilityForWeek(c.env.DB, weekType),
-    c.env.DB.prepare('SELECT draft_type, payload FROM drafts WHERE username = ?')
-      .bind(user.username)
-      .all<{ draft_type: string; payload: string }>(),
-  ]);
+  const [members, todosRow, projects, availData, draftRows, chatUnreadTotal, profiles] =
+    await Promise.all([
+      getMemberList(c.env.DB),
+      c.env.DB.prepare("SELECT value FROM settings WHERE key = 'todos'").first<{
+        value: string;
+      }>(),
+      getProjects(c.env.DB, category),
+      getAvailabilityForWeek(c.env.DB, weekType),
+      c.env.DB.prepare('SELECT draft_type, payload FROM drafts WHERE username = ?')
+        .bind(user.username)
+        .all<{ draft_type: string; payload: string }>(),
+      fetchChatUnreadFromDO(c.env, user.username),
+      getAllUserProfiles(c.env.DB),
+    ]);
 
   const drafts: Record<string, unknown> = {};
   for (const row of draftRows.results) {
@@ -316,6 +346,9 @@ app.get('/bootstrap', async (c) => {
     availability: availData,
     myAvailForm,
     projectDraft: drafts.project_draft ?? null,
+    chatUnreadTotal,
+    profiles,
+    myProfile: profiles[user.username] || { displayName: user.username, avatar: '' },
   });
 });
 
@@ -841,10 +874,176 @@ app.delete('/admin/users/:username', async (c) => {
 
   await c.env.DB.prepare('DELETE FROM drafts WHERE username = ?').bind(target).run();
   await c.env.DB.prepare('DELETE FROM availability WHERE username = ?').bind(target).run();
+  await deleteUserProfile(c.env.DB, target);
   await c.env.DB.prepare('DELETE FROM users WHERE username = ?').bind(target).run();
 
   return c.json({
     ok: true,
     message: `🗑️ 已刪除使用者「${target}」！`,
+  });
+});
+
+// Personal Profile (chat display name & avatar)
+app.get('/profile', async (c) => {
+  const user = c.get('user');
+  const profile = await getUserProfile(c.env.DB, user.username);
+  return c.json({ ok: true, profile });
+});
+
+app.put('/profile', async (c) => {
+  const user = c.get('user');
+  const body = await c.req.json<{ displayName?: string; avatar?: string }>();
+  const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : '';
+  const avatar = typeof body.avatar === 'string' ? body.avatar.trim() : '';
+
+  if (displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+    return c.json(
+      { ok: false, error: `⚠️ 顯示名稱最多 ${MAX_DISPLAY_NAME_LENGTH} 個字！` },
+      400
+    );
+  }
+
+  if (avatar) {
+    if (!avatar.startsWith('data:image/') || avatar.length > MAX_AVATAR_DATA_URL_LENGTH) {
+      return c.json({ ok: false, error: '⚠️ 頭像圖片格式不支援或檔案過大！' }, 400);
+    }
+  }
+
+  const profile = await upsertUserProfile(c.env.DB, user.username, displayName, avatar);
+
+  // Notify ChatRoom Durable Object to broadcast updated display name & avatar live
+  if (c.env.CHAT_ROOM) {
+    try {
+      await getChatStub(c.env).fetch(
+        new Request('https://chat.internal/profile-updated', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(profile),
+        })
+      );
+    } catch {
+      // ignore broadcast error
+    }
+  }
+
+  return c.json({
+    ok: true,
+    profile,
+    message: '✅ 個人檔案已更新，聊天室名稱與頭像已同步！',
+  });
+});
+
+// Shared team chatroom routes (backed by ChatRoom Durable Object + WebSocket Hibernation API)
+app.get('/chat/messages', async (c) => {
+  const user = c.get('user');
+  const url = new URL('https://chat.internal/messages');
+  const limit = c.req.query('limit');
+  const beforeId = c.req.query('beforeId');
+  if (limit) url.searchParams.set('limit', limit);
+  if (beforeId) url.searchParams.set('beforeId', beforeId);
+
+  const [res, profiles] = await Promise.all([
+    getChatStub(c.env).fetch(url.toString()),
+    getAllUserProfiles(c.env.DB),
+  ]);
+  const data = (await res.json()) as {
+    ok: boolean;
+    messages?: ChatMessageItem[];
+    hasMore?: boolean;
+    onlineUsers?: string[];
+    error?: string;
+  };
+  if (!res.ok) {
+    return c.json({ ok: false, error: data.error || '載入訊息失敗' }, res.status as 400 | 500);
+  }
+
+  return c.json({
+    ok: true,
+    messages: (data.messages || []).map((m) => ({
+      ...m,
+      is_mine: m.sender === user.username,
+    })),
+    hasMore: Boolean(data.hasMore),
+    onlineUsers: data.onlineUsers || [],
+    profiles,
+  });
+});
+
+app.post('/chat/messages', async (c) => {
+  const user = c.get('user');
+  const body = await c.req.text();
+  const url = new URL('https://chat.internal/messages');
+  url.searchParams.set('username', user.username);
+  url.searchParams.set('role', user.role);
+
+  const res = await getChatStub(c.env).fetch(
+    new Request(url.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    })
+  );
+  const data = (await res.json()) as {
+    ok?: boolean;
+    message?: ChatMessageItem;
+    error?: string;
+  };
+  if (!res.ok || !data.message) {
+    return c.json(
+      { ok: false, error: data.error || '傳送失敗' },
+      res.status as 400 | 429 | 500
+    );
+  }
+  return c.json({
+    ok: true,
+    message: { ...data.message, is_mine: true },
+  });
+});
+
+app.delete('/chat/messages/:msgId', async (c) => {
+  const user = c.get('user');
+  const msgId = c.req.param('msgId');
+  const url = new URL(`https://chat.internal/messages/${encodeURIComponent(msgId)}`);
+  url.searchParams.set('username', user.username);
+  url.searchParams.set('role', user.role);
+
+  const res = await getChatStub(c.env).fetch(new Request(url.toString(), { method: 'DELETE' }));
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!res.ok) {
+    return c.json(
+      { ok: false, error: data.error || '無法刪除訊息' },
+      res.status as 400 | 403 | 404 | 500
+    );
+  }
+  return c.json({ ok: true });
+});
+
+app.post('/chat/read', async (c) => {
+  const user = c.get('user');
+  const body = await c.req.text();
+  const url = new URL('https://chat.internal/read');
+  url.searchParams.set('username', user.username);
+
+  const res = await getChatStub(c.env).fetch(
+    new Request(url.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body || '{}',
+    })
+  );
+  const data = (await res.json()) as { ok?: boolean; lastReadId?: number };
+  return c.json({ ok: res.ok, lastReadId: data.lastReadId || 0 });
+});
+
+app.get('/chat/unread', async (c) => {
+  const user = c.get('user');
+  const url = new URL('https://chat.internal/unread');
+  url.searchParams.set('username', user.username);
+  const res = await getChatStub(c.env).fetch(url.toString());
+  const data = (await res.json()) as { unreadCount?: number; onlineUsers?: string[] };
+  return c.json({
+    ok: true,
+    unreadCount: Number(data.unreadCount || 0),
+    onlineUsers: data.onlineUsers || [],
   });
 });

@@ -75,16 +75,21 @@ Astro.response.headers.set('Expires', '0');
     <!-- 2. 主導覽切換按鈕 -->
     <div class="main-nav-row">
       <button id="btn-nav-projects" class="main-nav-btn active">
-        <span class="nav-label-desktop">📋 專案 / 企劃 / 比賽 / 商演 / 活動表演</span>
-        <span class="nav-label-mobile">📋 專案企劃</span>
+        <span class="nav-label-desktop">📋 專案 / 企劃 / 比賽 / 商演</span>
+        <span class="nav-label-mobile">📋 專案</span>
       </button>
       <button id="btn-nav-manpower" class="main-nav-btn inactive">
         <span class="nav-label-desktop">👥 當週人力與調查表</span>
-        <span class="nav-label-mobile">👥 人力調查</span>
+        <span class="nav-label-mobile">👥 人力</span>
+      </button>
+      <button id="btn-nav-chat" class="main-nav-btn inactive">
+        <span class="nav-label-desktop">💬 團隊聊天室</span>
+        <span class="nav-label-mobile">💬 聊天</span>
+        <span id="nav-chat-badge" class="nav-unread-badge hidden">0</span>
       </button>
       <button id="btn-nav-account" class="main-nav-btn inactive">
         <span class="nav-label-desktop">⚙️ 帳號與成員管理</span>
-        <span class="nav-label-mobile">⚙️ 帳號管理</span>
+        <span class="nav-label-mobile">⚙️ 帳號</span>
       </button>
     </div>
 
@@ -371,6 +376,37 @@ Astro.response.headers.set('Expires', '0');
 
     <!-- 【主頁面三】帳號設定與成員管理 -->
     <div id="section-account" class="hidden">
+      <!-- 個人檔案設定（聊天室頭像與顯示名稱） -->
+      <div class="card">
+        <h3 style="margin-top: 0;">🪪 個人檔案設定（用於團隊聊天室）</h3>
+        <div class="profile-editor">
+          <div class="profile-avatar-col">
+            <div id="profile-avatar-preview" class="profile-avatar-preview"></div>
+            <input id="profile-avatar-file" type="file" accept="image/*" class="hidden" />
+            <div class="row" style="gap: 6px; justify-content: center;">
+              <button id="btn-profile-upload" class="btn-sm" type="button">📷 上傳頭像</button>
+              <button id="btn-profile-remove" class="btn-sm btn-danger" type="button">🗑️ 移除</button>
+            </div>
+          </div>
+          <div class="profile-fields-col">
+            <div style="margin-bottom: 10px;">
+              <label class="field-label" for="profile-display-name">聊天室顯示名稱 (暱稱，最多 24 字)</label>
+              <input
+                id="profile-display-name"
+                type="text"
+                maxlength="24"
+                placeholder="留空則顯示原本的登入帳號名稱"
+              />
+            </div>
+            <p style="margin: 0 0 12px 0; font-size: 13px; color: var(--text-muted);">
+              💡 上傳的圖片會自動裁切為正方形頭像；儲存後將即時同步更新至聊天室名稱與頭像。
+            </p>
+            <button id="btn-save-profile" class="btn-primary" type="button">💾 儲存個人檔案</button>
+            <div id="profile-status" class="status-msg"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <h3 style="margin-top: 0;">🔑 更改我的密碼</h3>
         <div class="grid-3" style="margin-bottom: 12px;">
@@ -438,6 +474,46 @@ Astro.response.headers.set('Expires', '0');
         <div id="admin-users-status" class="status-msg"></div>
       </div>
     </div>
+
+    <!-- 【主頁面四】團隊共用聊天室（Cloudflare Durable Object + WebSocket Hibernation API） -->
+    <div id="section-chat" class="hidden">
+      <div id="chat-container" class="chat-container chat-single-room">
+        <section class="chat-main">
+          <div class="chat-header">
+            <div class="chat-header-info">
+              <h4 id="chat-header-title">💬 團隊共用聊天室</h4>
+              <div id="chat-header-sub" class="chat-header-sub">全體已註冊成員即時交流</div>
+            </div>
+            <span id="chat-online-badge" class="chat-online-badge" title="目前在線成員">🟢 0 人在線</span>
+            <span id="chat-conn-badge" class="chat-conn-badge">● 即時連線</span>
+            <button id="btn-chat-reconnect" class="btn-sm hidden" type="button" style="min-height: 32px; padding: 4px 10px;">重新連線</button>
+          </div>
+
+          <div id="chat-history" class="chat-history">
+            <div id="chat-history-top" class="chat-history-top"></div>
+            <div id="chat-messages-list" style="display: flex; flex-direction: column; gap: 12px;"></div>
+          </div>
+
+          <div class="chat-input-area">
+            <input id="chat-file-input" type="file" accept="image/*" class="hidden" />
+            <button id="btn-chat-attach" class="chat-attach-btn" type="button" title="傳送圖片">🖼️</button>
+            <textarea
+              id="chat-input"
+              class="chat-text-input"
+              rows="1"
+              placeholder="輸入訊息（Enter 送出，Shift+Enter 換行）..."
+            ></textarea>
+            <button id="btn-chat-send" class="btn-primary chat-send-btn" type="button">送出</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 圖片預覽 Lightbox -->
+    <div id="chat-lightbox" class="chat-lightbox hidden" role="dialog" aria-modal="true">
+      <button id="btn-chat-lightbox-close" class="chat-lightbox-close" type="button" aria-label="關閉預覽">×</button>
+      <img id="chat-lightbox-img" alt="聊天圖片預覽" />
+    </div>
   </section>
 
   <script>
@@ -463,6 +539,18 @@ Astro.response.headers.set('Expires', '0');
       role: 'admin' | 'user';
     }
 
+    interface ChatMessage {
+      id: number | string;
+      sender: string;
+      sender_role?: 'admin' | 'user';
+      content: string;
+      message_type: 'text' | 'image';
+      created_at: string;
+      is_mine: boolean;
+      failed?: boolean;
+      pending?: boolean;
+    }
+
     const state = {
       user: null as User | null,
       members: [] as string[],
@@ -471,7 +559,23 @@ Astro.response.headers.set('Expires', '0');
       catFilter: '全部',
       distWeekType: '下週調查表',
       weekType: '下週調查表',
+      activeSection: 'projects' as 'projects' | 'manpower' | 'chat' | 'account',
       syncTimer: null as number | null,
+      chatMessages: [] as ChatMessage[],
+      chatHistoryLoaded: false,
+      chatHasMore: false,
+      chatLoadingOlder: false,
+      chatUnreadCount: 0,
+      chatOnlineUsers: [] as string[],
+      chatWs: null as WebSocket | null,
+      chatPingTimer: null as number | null,
+      chatReconnectTimer: null as number | null,
+      chatReconnectAttempt: 0,
+      chatImeComposing: false,
+      profiles: {} as Record<string, { displayName: string; avatar: string }>,
+      profileDraftAvatar: '' as string,
+      profileLoadedFor: '' as string,
+      lastTimeShort: '' as string,
     };
 
     function $<T = HTMLElement>(id: string): T {
@@ -889,18 +993,37 @@ Astro.response.headers.set('Expires', '0');
       renderCheckboxPills('p-last-group', opts, data.last || []);
     }
 
-    function switchMainSection(target: 'projects' | 'manpower' | 'account') {
+    function updateChatUnreadBadge(total: number) {
+      state.chatUnreadCount = Math.max(0, total);
+      const badge = $('nav-chat-badge');
+      if (!badge) return;
+      if (state.chatUnreadCount > 0) {
+        badge.textContent = state.chatUnreadCount > 99 ? '99+' : String(state.chatUnreadCount);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function switchMainSection(target: 'projects' | 'manpower' | 'chat' | 'account') {
+      state.activeSection = target;
       const isProj = target === 'projects';
       const isMan = target === 'manpower';
+      const isChat = target === 'chat';
       const isAcc = target === 'account';
       $('section-projects').classList.toggle('hidden', !isProj);
       $('section-manpower').classList.toggle('hidden', !isMan);
+      $('section-chat').classList.toggle('hidden', !isChat);
       $('section-account').classList.toggle('hidden', !isAcc);
       $('btn-nav-projects').className = `main-nav-btn ${isProj ? 'active' : 'inactive'}`;
       $('btn-nav-manpower').className = `main-nav-btn ${isMan ? 'active' : 'inactive'}`;
+      $('btn-nav-chat').className = `main-nav-btn ${isChat ? 'active' : 'inactive'}`;
       $('btn-nav-account').className = `main-nav-btn ${isAcc ? 'active' : 'inactive'}`;
       if (isMan && state.user) {
         loadAvailabilityView(false);
+      }
+      if (isChat && state.user) {
+        openTeamChat();
       }
       if (isAcc && state.user?.role === 'admin') {
         loadAdminUsers();
@@ -925,13 +1048,19 @@ Astro.response.headers.set('Expires', '0');
       state.members = res.members;
       state.projects = res.projects;
       state.selectedProjectId = res.selectedProjectId || '';
+      state.lastTimeShort = res.time?.twShort || '';
+      if (res.profiles && typeof res.profiles === 'object') {
+        state.profiles = res.profiles;
+      }
 
       $('auth-box').classList.add('hidden');
       $('main-box').classList.remove('hidden');
 
-      const roleBadge = res.user.role === 'admin' ? '👑 管理者' : '👤 成員';
-      $('header-info').innerHTML =
-        `<strong>${escapeHtml(res.user.username)}</strong> (${roleBadge}) ｜ 🕒 <code>${escapeHtml(res.time.twShort)}</code>`;
+      renderHeaderInfo();
+
+      if (initial || state.profileLoadedFor !== res.user.username) {
+        syncProfileEditorFromState();
+      }
 
       document.querySelectorAll('.admin-only').forEach((el) => {
         el.classList.toggle('hidden', res.user.role !== 'admin');
@@ -946,8 +1075,10 @@ Astro.response.headers.set('Expires', '0');
       renderProjectsTable(res.projects);
       renderDistribution(res.distribution || []);
       renderAvailabilityTables(res.availability);
+      updateChatUnreadBadge(Number(res.chatUnreadTotal || 0));
 
       if (initial) {
+        connectChatWebSocket();
         renderAvailScheduleForm(res.availability.weekDates, res.myAvailForm.schedule || {});
         $<HTMLInputElement>('avail-note').value = res.myAvailForm.note || '';
         $('avail-status').textContent = res.myAvailForm.hasSubmitted
@@ -1008,7 +1139,14 @@ Astro.response.headers.set('Expires', '0');
     $('btn-logout').addEventListener('click', async () => {
       await api('/api/auth/logout', { method: 'POST' });
       state.user = null;
+      state.chatMessages = [];
+      state.chatHistoryLoaded = false;
+      state.chatOnlineUsers = [];
+      state.profileLoadedFor = '';
+      state.profileDraftAvatar = '';
       if (state.syncTimer) clearInterval(state.syncTimer);
+      disconnectChatWebSocket();
+      updateChatUnreadBadge(0);
       $('auth-box').classList.remove('hidden');
       $('main-box').classList.add('hidden');
       $('auth-status').textContent = '';
@@ -1022,6 +1160,7 @@ Astro.response.headers.set('Expires', '0');
 
     $('btn-nav-projects').addEventListener('click', () => switchMainSection('projects'));
     $('btn-nav-manpower').addEventListener('click', () => switchMainSection('manpower'));
+    $('btn-nav-chat').addEventListener('click', () => switchMainSection('chat'));
     $('btn-nav-account').addEventListener('click', () => switchMainSection('account'));
 
     // Self password change & Admin user management
@@ -1388,6 +1527,862 @@ Astro.response.headers.set('Expires', '0');
         await refreshDistribution();
       } else if (res.error) {
         showToast(res.error, true);
+      }
+    });
+
+    // =========================================================================
+    // Personal Profile Helpers (Avatar & Display Name)
+    // =========================================================================
+    function getUserDisplayName(username: string): string {
+      const p = state.profiles[username];
+      return (p?.displayName || '').trim() || username;
+    }
+
+    function getUserAvatar(username: string): string {
+      return state.profiles[username]?.avatar || '';
+    }
+
+    function renderAvatarMarkup(username: string, sizeClass = 'avatar-md', clickable = false): string {
+      const displayName = getUserDisplayName(username);
+      const avatar = getUserAvatar(username);
+      if (avatar) {
+        const clickAttr = clickable ? ` data-lightbox-src="${escapeHtml(avatar)}"` : '';
+        return `<img src="${escapeHtml(avatar)}" alt="${escapeHtml(displayName)}" class="user-avatar ${sizeClass}${clickable ? ' clickable' : ''}"${clickAttr} />`;
+      }
+      const initial = (displayName || username || '?').slice(0, 1).toUpperCase();
+      return `<span class="user-avatar user-avatar-fallback ${sizeClass}" title="${escapeHtml(displayName)}">${escapeHtml(initial)}</span>`;
+    }
+
+    function renderHeaderInfo() {
+      if (!state.user) return;
+      const roleBadge = state.user.role === 'admin' ? '👑 管理者' : '👤 成員';
+      const displayName = getUserDisplayName(state.user.username);
+      const avatarHtml = renderAvatarMarkup(state.user.username, 'avatar-sm', false);
+      const nameLabel =
+        displayName !== state.user.username
+          ? `<strong>${escapeHtml(displayName)}</strong> <span style="font-size:12.5px;color:var(--text-muted);">(${escapeHtml(state.user.username)})</span>`
+          : `<strong>${escapeHtml(state.user.username)}</strong>`;
+      $('header-info').innerHTML =
+        `<span class="header-user-wrap">${avatarHtml}<span>${nameLabel} (${roleBadge}) ｜ 🕒 <code>${escapeHtml(state.lastTimeShort)}</code></span></span>`;
+    }
+
+    function renderProfilePreview(avatar: string, nameForFallback: string) {
+      const box = $('profile-avatar-preview');
+      if (!box) return;
+      if (avatar) {
+        box.innerHTML = `<img src="${escapeHtml(avatar)}" alt="頭像預覽" class="profile-avatar-img" />`;
+      } else {
+        const ch = (nameForFallback || '?').slice(0, 1).toUpperCase();
+        box.innerHTML = `<span class="profile-avatar-initial">${escapeHtml(ch)}</span>`;
+      }
+    }
+
+    function syncProfileEditorFromState() {
+      if (!state.user) return;
+      const username = state.user.username;
+      const displayName = getUserDisplayName(username);
+      const avatar = getUserAvatar(username);
+      state.profileLoadedFor = username;
+      state.profileDraftAvatar = avatar;
+      const input = $<HTMLInputElement>('profile-display-name');
+      if (input) {
+        input.value = displayName === username ? '' : displayName;
+        input.placeholder = `留空則顯示登入帳號（${username}）`;
+      }
+      renderProfilePreview(avatar, displayName);
+      $('profile-status').textContent = '';
+    }
+
+    function compressAvatarToDataUrl(file: File): Promise<string> {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('讀取圖片失敗'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('無法解析圖片格式'));
+          img.onload = () => {
+            const side = Math.min(img.width, img.height);
+            const sx = Math.floor((img.width - side) / 2);
+            const sy = Math.floor((img.height - side) / 2);
+            const targetSize = 160;
+            const canvas = document.createElement('canvas');
+            canvas.width = targetSize;
+            canvas.height = targetSize;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('無法建立畫布'));
+              return;
+            }
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+            let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            if (dataUrl.length > 140_000) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+            }
+            if (dataUrl.length > 155_000) {
+              reject(new Error('頭像壓縮後仍過大，請換一張圖片'));
+              return;
+            }
+            resolve(dataUrl);
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    $('btn-profile-upload').addEventListener('click', () => {
+      $<HTMLInputElement>('profile-avatar-file').click();
+    });
+
+    $<HTMLInputElement>('profile-avatar-file').addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || !state.user) return;
+      try {
+        const dataUrl = await compressAvatarToDataUrl(file);
+        state.profileDraftAvatar = dataUrl;
+        const typedName = $<HTMLInputElement>('profile-display-name').value.trim();
+        renderProfilePreview(dataUrl, typedName || state.user.username);
+        $('profile-status').textContent = '✨ 已選取新頭像，請點擊「💾 儲存個人檔案」套用。';
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '頭像處理失敗';
+        $('profile-status').textContent = `⚠️ ${msg}`;
+        showToast(msg, true);
+      }
+    });
+
+    $('btn-profile-remove').addEventListener('click', () => {
+      if (!state.user) return;
+      state.profileDraftAvatar = '';
+      const typedName = $<HTMLInputElement>('profile-display-name').value.trim();
+      renderProfilePreview('', typedName || state.user.username);
+      $('profile-status').textContent = 'ℹ️ 已清除頭像預覽，請點擊「💾 儲存個人檔案」套用。';
+    });
+
+    $<HTMLInputElement>('profile-display-name').addEventListener('input', () => {
+      if (!state.user || state.profileDraftAvatar) return;
+      const typedName = $<HTMLInputElement>('profile-display-name').value.trim();
+      renderProfilePreview('', typedName || state.user.username);
+    });
+
+    $('btn-save-profile').addEventListener('click', async () => {
+      if (!state.user) return;
+      const displayName = $<HTMLInputElement>('profile-display-name').value.trim();
+      const res = await api<{ profile: { username: string; displayName: string; avatar: string } }>(
+        '/api/profile',
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            displayName,
+            avatar: state.profileDraftAvatar,
+          }),
+        }
+      );
+      $('profile-status').textContent = res.message || res.error || '';
+      if (res.ok && res.profile) {
+        state.profiles[res.profile.username] = {
+          displayName: res.profile.displayName,
+          avatar: res.profile.avatar,
+        };
+        renderHeaderInfo();
+        renderChatOnlineUsers(state.chatOnlineUsers);
+        if (state.chatHistoryLoaded) {
+          renderChatMessages('preserve');
+        }
+        showToast(res.message || '個人檔案已更新');
+      } else if (res.error) {
+        showToast(res.error, true);
+      }
+    });
+
+    // =========================================================================
+    // Shared Team Chatroom Controller (Durable Object + WebSocket Hibernation API)
+    // =========================================================================
+    function formatChatMessageTime(dateString: string): string {
+      if (!dateString) return '';
+      const date = new Date(dateString);
+      if (Number.isNaN(date.getTime())) return '';
+      const now = new Date();
+      const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const nowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((nowStart.getTime() - dateStart.getTime()) / 86_400_000);
+      const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      if (diffDays <= 0) return timeStr;
+      if (diffDays < 7) {
+        const wd = new Intl.DateTimeFormat('zh-Hant', { weekday: 'long' }).format(date);
+        return `${wd} ${timeStr}`;
+      }
+      const md = `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
+      return date.getFullYear() === now.getFullYear()
+        ? `${md} ${timeStr}`
+        : `${date.getFullYear()}/${md} ${timeStr}`;
+    }
+
+    function chatDraftKey(): string {
+      return `midnight.chat.draft.${state.user?.username || 'anon'}`;
+    }
+
+    function saveChatDraft(text: string) {
+      try {
+        if (text) localStorage.setItem(chatDraftKey(), text);
+        else localStorage.removeItem(chatDraftKey());
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
+    function loadChatDraft(): string {
+      try {
+        return localStorage.getItem(chatDraftKey()) || '';
+      } catch {
+        return '';
+      }
+    }
+
+    function setChatConnStatus(status: 'connected' | 'reconnecting' | 'disconnected') {
+      const badge = $('chat-conn-badge');
+      const btnReconnect = $('btn-chat-reconnect');
+      if (!badge || !btnReconnect) return;
+      if (status === 'connected') {
+        badge.classList.remove('warn');
+        badge.textContent = '● 即時連線';
+        btnReconnect.classList.add('hidden');
+      } else if (status === 'reconnecting') {
+        badge.classList.add('warn');
+        badge.textContent = '⚠️ 重新連線中...';
+        btnReconnect.classList.remove('hidden');
+      } else {
+        badge.classList.add('warn');
+        badge.textContent = '○ 已離線';
+        btnReconnect.classList.remove('hidden');
+      }
+    }
+
+    function renderChatOnlineUsers(users: string[]) {
+      state.chatOnlineUsers = users;
+      const el = $('chat-online-badge');
+      if (!el) return;
+      el.textContent = `🟢 ${users.length} 人在線`;
+      const labels = users.map((u) => getUserDisplayName(u));
+      el.title = labels.length ? `目前在線：${labels.join('、')}` : '目前無其他成員在線';
+    }
+
+    function renderChatHistoryTop() {
+      const topEl = $('chat-history-top');
+      if (!state.chatHasMore) {
+        topEl.innerHTML = state.chatMessages.length
+          ? '<span style="opacity: 0.65;">已顯示全部歷史訊息</span>'
+          : '';
+        return;
+      }
+      if (state.chatLoadingOlder) {
+        topEl.innerHTML = '<span>載入更早訊息中...</span>';
+        return;
+      }
+      topEl.innerHTML =
+        '<button type="button" id="btn-chat-load-older" class="chat-load-older-btn">⬆️ 載入更早的訊息</button>';
+      $('btn-chat-load-older')?.addEventListener('click', () => loadOlderChatMessages());
+    }
+
+    function renderChatMessages(scrollMode: 'bottom' | 'preserve' | 'if-near-bottom' = 'if-near-bottom') {
+      const historyEl = $('chat-history');
+      const listEl = $('chat-messages-list');
+
+      const prevScrollHeight = historyEl.scrollHeight;
+      const prevScrollTop = historyEl.scrollTop;
+      const distFromBottom = historyEl.scrollHeight - historyEl.scrollTop - historyEl.clientHeight;
+      const wasNearBottom = distFromBottom < 90;
+
+      renderChatHistoryTop();
+
+      if (!state.chatMessages.length) {
+        listEl.innerHTML =
+          '<div style="margin: 36px auto; text-align: center; color: var(--text-muted); font-size: 13.5px;">目前還沒有訊息，發送第一則團隊訊息吧！</div>';
+        return;
+      }
+
+      listEl.innerHTML = state.chatMessages
+        .map((msg) => {
+          const isSelf = msg.is_mine;
+          const isImage = msg.message_type === 'image';
+          const canDelete =
+            !msg.failed &&
+            !msg.pending &&
+            typeof msg.id === 'number' &&
+            (isSelf || state.user?.role === 'admin');
+          const displayName = getUserDisplayName(msg.sender);
+          const roleMark = msg.sender_role === 'admin' ? ' 👑' : '';
+          const avatarHtml = renderAvatarMarkup(msg.sender, 'avatar-md', true);
+          const senderHtml = `<div class="chat-msg-sender${isSelf ? ' self-sender' : ''}">${escapeHtml(displayName)}${roleMark}</div>`;
+          const deleteBtnHtml = canDelete
+            ? `<button type="button" class="chat-msg-delete-btn" data-del-id="${msg.id}" title="刪除訊息">×</button>`
+            : '';
+          const bodyHtml = isImage
+            ? `<img src="${escapeHtml(msg.content)}" alt="聊天圖片" class="chat-image" data-lightbox-src="${escapeHtml(msg.content)}" loading="lazy" />${deleteBtnHtml}`
+            : `${escapeHtml(msg.content)}${deleteBtnHtml}`;
+          const statusHtml = msg.failed
+            ? `<div class="chat-msg-status"><span>傳送失敗</span><button type="button" class="chat-retry-btn" data-retry-id="${escapeHtml(String(msg.id))}">重試</button></div>`
+            : `<div class="chat-msg-time">${msg.pending ? '傳送中...' : escapeHtml(formatChatMessageTime(msg.created_at))}</div>`;
+
+          return `<div class="chat-msg-row${isSelf ? ' self' : ''}">
+            ${avatarHtml}
+            <div class="chat-msg-bubble${isSelf ? ' self' : ''}${msg.failed ? ' failed' : ''}${isImage ? ' image-msg' : ''}">
+              ${senderHtml}
+              <div class="chat-msg-content">${bodyHtml}</div>
+              ${statusHtml}
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      listEl.querySelectorAll<HTMLButtonElement>('.chat-msg-delete-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const id = parseInt(btn.dataset.delId || '', 10);
+          if (Number.isFinite(id)) deleteChatMessage(id);
+        });
+      });
+
+      listEl.querySelectorAll<HTMLButtonElement>('.chat-retry-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const retryId = btn.dataset.retryId || '';
+          const failedMsg = state.chatMessages.find((m) => String(m.id) === retryId);
+          if (failedMsg) {
+            sendChatMessage(
+              failedMsg.content,
+              failedMsg.message_type === 'image' ? 'image' : 'text',
+              retryId
+            );
+          }
+        });
+      });
+
+      listEl.querySelectorAll<HTMLImageElement>('[data-lightbox-src]').forEach((img) => {
+        img.addEventListener('click', () => {
+          const src = img.dataset.lightboxSrc || img.src;
+          openChatLightbox(src);
+        });
+      });
+
+      if (scrollMode === 'bottom' || (scrollMode === 'if-near-bottom' && wasNearBottom)) {
+        historyEl.scrollTop = historyEl.scrollHeight;
+      } else if (scrollMode === 'preserve') {
+        historyEl.scrollTop = prevScrollTop + (historyEl.scrollHeight - prevScrollHeight);
+      }
+    }
+
+    function sendChatMarkRead(lastReadId?: number) {
+      updateChatUnreadBadge(0);
+      const ws = state.chatWs;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'read', lastReadId }));
+        return;
+      }
+      api('/api/chat/read', {
+        method: 'POST',
+        body: JSON.stringify(lastReadId ? { lastReadId } : {}),
+      }).catch(() => {});
+    }
+
+    async function loadInitialChatHistory(scrollToBottom = true) {
+      try {
+        const res = await api<{
+          messages: ChatMessage[];
+          hasMore: boolean;
+          onlineUsers: string[];
+          profiles?: Record<string, { displayName: string; avatar: string }>;
+        }>('/api/chat/messages?limit=50');
+        if (!res.ok) return;
+        if (res.profiles && typeof res.profiles === 'object') {
+          state.profiles = { ...state.profiles, ...res.profiles };
+        }
+        const incoming = res.messages || [];
+        const failedPending = state.chatMessages.filter((m) => m.failed || m.pending);
+        state.chatMessages = [...incoming, ...failedPending];
+        state.chatHasMore = Boolean(res.hasMore);
+        state.chatHistoryLoaded = true;
+        if (Array.isArray(res.onlineUsers)) {
+          renderChatOnlineUsers(res.onlineUsers);
+        }
+        renderChatMessages(scrollToBottom ? 'bottom' : 'if-near-bottom');
+
+        if (state.activeSection === 'chat') {
+          const maxId = incoming.reduce(
+            (max, m) => (typeof m.id === 'number' && m.id > max ? m.id : max),
+            0
+          );
+          sendChatMarkRead(maxId || undefined);
+        }
+      } catch {
+        // ignore initial load failure; WS reconnect will retry
+      }
+    }
+
+    async function loadOlderChatMessages() {
+      if (!state.chatHasMore || state.chatLoadingOlder) return;
+      const firstNumeric = state.chatMessages.find((m) => typeof m.id === 'number');
+      if (!firstNumeric || typeof firstNumeric.id !== 'number') return;
+
+      state.chatLoadingOlder = true;
+      renderChatHistoryTop();
+
+      try {
+        const res = await api<{ messages: ChatMessage[]; hasMore: boolean }>(
+          `/api/chat/messages?limit=50&beforeId=${firstNumeric.id}`
+        );
+        if (res.ok) {
+          const older = res.messages || [];
+          const existingIds = new Set(state.chatMessages.map((m) => String(m.id)));
+          const deduped = older.filter((m) => !existingIds.has(String(m.id)));
+          state.chatMessages = [...deduped, ...state.chatMessages];
+          state.chatHasMore = Boolean(res.hasMore);
+          state.chatLoadingOlder = false;
+          renderChatMessages('preserve');
+        }
+      } catch {
+        state.chatLoadingOlder = false;
+        renderChatHistoryTop();
+      }
+    }
+
+    function clearChatTimers() {
+      if (state.chatPingTimer) {
+        clearInterval(state.chatPingTimer);
+        state.chatPingTimer = null;
+      }
+      if (state.chatReconnectTimer) {
+        clearTimeout(state.chatReconnectTimer);
+        state.chatReconnectTimer = null;
+      }
+    }
+
+    function disconnectChatWebSocket() {
+      clearChatTimers();
+      const ws = state.chatWs;
+      state.chatWs = null;
+      if (ws) {
+        try {
+          ws.onclose = null;
+          ws.onerror = null;
+          ws.onmessage = null;
+          ws.close(1000, 'Client disconnect');
+        } catch {
+          // already closed
+        }
+      }
+    }
+
+    function scheduleChatReconnect() {
+      if (!state.user) return;
+      if (state.chatReconnectTimer) return;
+      const delays = [1000, 2000, 4000, 8000, 15000];
+      const delay = delays[Math.min(state.chatReconnectAttempt, delays.length - 1)];
+      state.chatReconnectAttempt += 1;
+      setChatConnStatus('reconnecting');
+      state.chatReconnectTimer = window.setTimeout(() => {
+        state.chatReconnectTimer = null;
+        connectChatWebSocket();
+      }, delay);
+    }
+
+    function connectChatWebSocket() {
+      if (!state.user) return;
+      if (
+        state.chatWs &&
+        (state.chatWs.readyState === WebSocket.OPEN ||
+          state.chatWs.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+
+      clearChatTimers();
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}/api/chat/ws`;
+
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        scheduleChatReconnect();
+        return;
+      }
+
+      state.chatWs = ws;
+
+      ws.onopen = () => {
+        if (state.chatWs !== ws) return;
+        const wasReconnect = state.chatReconnectAttempt > 0;
+        state.chatReconnectAttempt = 0;
+        setChatConnStatus('connected');
+
+        // Keepalive 'ping' answered by DO setWebSocketAutoResponse('ping', 'pong')
+        // without waking the hibernating Durable Object.
+        state.chatPingTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send('ping');
+          }
+        }, 25_000);
+
+        if (wasReconnect && state.activeSection === 'chat') {
+          loadInitialChatHistory(false);
+        }
+      };
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string' || event.data === 'pong') return;
+        try {
+          const data = JSON.parse(event.data) as {
+            type?: string;
+            message?: ChatMessage;
+            clientId?: string;
+            id?: number;
+            onlineUsers?: string[];
+            username?: string;
+            displayName?: string;
+            avatar?: string;
+            error?: string;
+          };
+
+          if (data.type === 'profile_updated' && data.username) {
+            state.profiles[data.username] = {
+              displayName: data.displayName || data.username,
+              avatar: data.avatar || '',
+            };
+            if (data.username === state.user?.username) {
+              renderHeaderInfo();
+            }
+            renderChatOnlineUsers(state.chatOnlineUsers);
+            if (state.activeSection === 'chat') {
+              renderChatMessages('preserve');
+            }
+            return;
+          }
+
+          if (data.type === 'presence' && Array.isArray(data.onlineUsers)) {
+            renderChatOnlineUsers(data.onlineUsers);
+            return;
+          }
+
+          if (data.type === 'message' && data.message) {
+            const incoming: ChatMessage = {
+              ...data.message,
+              is_mine: data.message.sender === state.user?.username,
+              pending: false,
+              failed: false,
+            };
+
+            let replaced = false;
+            if (data.clientId) {
+              state.chatMessages = state.chatMessages.map((m) => {
+                if (String(m.id) === data.clientId) {
+                  replaced = true;
+                  return incoming;
+                }
+                return m;
+              });
+            }
+            if (!replaced && !state.chatMessages.some((m) => m.id === incoming.id)) {
+              state.chatMessages = [...state.chatMessages, incoming];
+            }
+
+            if (state.activeSection === 'chat' && document.visibilityState === 'visible') {
+              renderChatMessages(incoming.is_mine ? 'bottom' : 'if-near-bottom');
+              if (typeof incoming.id === 'number') {
+                sendChatMarkRead(incoming.id);
+              }
+            } else if (!incoming.is_mine) {
+              updateChatUnreadBadge(state.chatUnreadCount + 1);
+            }
+            return;
+          }
+
+          if (data.type === 'deleted' && typeof data.id === 'number') {
+            state.chatMessages = state.chatMessages.filter((m) => m.id !== data.id);
+            if (state.activeSection === 'chat') {
+              renderChatMessages('preserve');
+            }
+            return;
+          }
+
+          if (data.type === 'error') {
+            if (data.clientId) {
+              state.chatMessages = state.chatMessages.map((m) =>
+                String(m.id) === data.clientId ? { ...m, pending: false, failed: true } : m
+              );
+              renderChatMessages('if-near-bottom');
+            }
+            if (data.error || typeof data.message === 'string') {
+              showToast(String(data.error || data.message), true);
+            }
+          }
+        } catch {
+          // ignore malformed frame
+        }
+      };
+
+      ws.onclose = (ev) => {
+        if (state.chatWs === ws) {
+          state.chatWs = null;
+        }
+        clearChatTimers();
+        if (!state.user) return;
+        if (ev.code === 4001) {
+          setChatConnStatus('disconnected');
+          loadBootstrap(false).catch(() => {});
+          return;
+        }
+        scheduleChatReconnect();
+      };
+
+      ws.onerror = () => {
+        // onclose handles reconnect
+      };
+    }
+
+    async function openTeamChat() {
+      const inputEl = $<HTMLTextAreaElement>('chat-input');
+      if (!inputEl.value) {
+        inputEl.value = loadChatDraft();
+        autoResizeChatInput();
+      }
+      connectChatWebSocket();
+      await loadInitialChatHistory(true);
+    }
+
+    async function sendChatMessage(
+      content: string,
+      messageType: 'text' | 'image' = 'text',
+      retryTempId?: string
+    ) {
+      if (!state.user) return;
+      const clean = messageType === 'text' ? content.trim() : content;
+      if (!clean) return;
+
+      const tempId = retryTempId || `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const optimistic: ChatMessage = {
+        id: tempId,
+        sender: state.user.username,
+        sender_role: state.user.role,
+        content: clean,
+        message_type: messageType,
+        created_at: new Date().toISOString(),
+        is_mine: true,
+        pending: true,
+        failed: false,
+      };
+
+      if (retryTempId) {
+        state.chatMessages = state.chatMessages.map((m) =>
+          String(m.id) === retryTempId ? optimistic : m
+        );
+      } else {
+        state.chatMessages = [...state.chatMessages, optimistic];
+      }
+      renderChatMessages('bottom');
+
+      // Primary path: send over hibernating Durable Object WebSocket
+      const ws = state.chatWs;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'message',
+              content: clean,
+              message_type: messageType,
+              clientId: tempId,
+            })
+          );
+          return;
+        } catch {
+          // fall through to REST fallback
+        }
+      }
+
+      // Fallback path: REST POST to DO (also broadcasts to all connected sockets)
+      try {
+        const res = await api<{ message: ChatMessage }>('/api/chat/messages', {
+          method: 'POST',
+          body: JSON.stringify({ content: clean, messageType, clientId: tempId }),
+        });
+        if (!res.ok || !res.message) {
+          throw new Error(res.error || '傳送失敗');
+        }
+        state.chatMessages = state.chatMessages.map((m) =>
+          String(m.id) === tempId ? res.message : m
+        );
+        renderChatMessages('bottom');
+      } catch (err) {
+        state.chatMessages = state.chatMessages.map((m) =>
+          String(m.id) === tempId ? { ...m, pending: false, failed: true } : m
+        );
+        renderChatMessages('if-near-bottom');
+        showToast(err instanceof Error ? err.message : '訊息傳送失敗', true);
+      }
+    }
+
+    async function deleteChatMessage(msgId: number) {
+      const ws = state.chatWs;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'delete', id: msgId }));
+        return;
+      }
+      const res = await api(`/api/chat/messages/${msgId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        showToast(res.error || '無法刪除訊息', true);
+        return;
+      }
+      state.chatMessages = state.chatMessages.filter((m) => m.id !== msgId);
+      renderChatMessages('preserve');
+    }
+
+    function compressImageToDataUrl(file: File): Promise<string> {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('讀取圖片失敗'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('無法解析圖片格式'));
+          img.onload = () => {
+            const maxDim = 960;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const scale = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * scale);
+              height = Math.round(height * scale);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('無法建立畫布'));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+            if (dataUrl.length > 420_000) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+            }
+            if (dataUrl.length > 440_000) {
+              reject(new Error('圖片壓縮後仍過大，請選擇較小的圖片'));
+              return;
+            }
+            resolve(dataUrl);
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function openChatLightbox(src: string) {
+      $<HTMLImageElement>('chat-lightbox-img').src = src;
+      $('chat-lightbox').classList.remove('hidden');
+    }
+
+    function closeChatLightbox() {
+      $('chat-lightbox').classList.add('hidden');
+      $<HTMLImageElement>('chat-lightbox-img').src = '';
+    }
+
+    function autoResizeChatInput() {
+      const el = $<HTMLTextAreaElement>('chat-input');
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
+    }
+
+    // Chat event bindings
+    $('btn-chat-reconnect').addEventListener('click', () => {
+      state.chatReconnectAttempt = 0;
+      disconnectChatWebSocket();
+      connectChatWebSocket();
+    });
+
+    window.addEventListener('online', () => {
+      if (state.user) {
+        state.chatReconnectAttempt = 0;
+        connectChatWebSocket();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.user) {
+        if (!state.chatWs || state.chatWs.readyState !== WebSocket.OPEN) {
+          state.chatReconnectAttempt = 0;
+          connectChatWebSocket();
+        }
+        if (state.activeSection === 'chat') {
+          loadInitialChatHistory(false);
+        }
+      }
+    });
+
+    $('chat-history').addEventListener('scroll', () => {
+      const el = $('chat-history');
+      if (el.scrollTop < 48 && state.chatHasMore && !state.chatLoadingOlder) {
+        loadOlderChatMessages();
+      }
+    });
+
+    const chatInputEl = $<HTMLTextAreaElement>('chat-input');
+    chatInputEl.addEventListener('input', () => {
+      autoResizeChatInput();
+      saveChatDraft(chatInputEl.value);
+    });
+    chatInputEl.addEventListener('compositionstart', () => {
+      state.chatImeComposing = true;
+    });
+    chatInputEl.addEventListener('compositionend', () => {
+      setTimeout(() => {
+        state.chatImeComposing = false;
+      }, 0);
+    });
+    chatInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !state.chatImeComposing && !e.isComposing) {
+        e.preventDefault();
+        const text = chatInputEl.value.trim();
+        if (!text) return;
+        chatInputEl.value = '';
+        autoResizeChatInput();
+        saveChatDraft('');
+        sendChatMessage(text, 'text');
+      }
+    });
+
+    $('btn-chat-send').addEventListener('click', () => {
+      const text = chatInputEl.value.trim();
+      if (!text) return;
+      chatInputEl.value = '';
+      autoResizeChatInput();
+      saveChatDraft('');
+      sendChatMessage(text, 'text');
+    });
+
+    $('btn-chat-attach').addEventListener('click', () => {
+      $<HTMLInputElement>('chat-file-input').click();
+    });
+
+    $<HTMLInputElement>('chat-file-input').addEventListener('change', async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        await sendChatMessage(dataUrl, 'image');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '圖片處理失敗', true);
+      }
+    });
+
+    $('btn-chat-lightbox-close').addEventListener('click', closeChatLightbox);
+    $('chat-lightbox').addEventListener('click', (e) => {
+      if (e.target === $('chat-lightbox')) closeChatLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('chat-lightbox').classList.contains('hidden')) {
+        closeChatLightbox();
       }
     });
 
