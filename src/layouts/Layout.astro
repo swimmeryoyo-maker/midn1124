@@ -71,11 +71,32 @@ const { title = 'midnight' } = Astro.props;
               });
             });
 
+            let lastUpdateCheck = Date.now();
+            const checkForUpdate = () => {
+              const now = Date.now();
+              if (now - lastUpdateCheck < 15000) return;
+              lastUpdateCheck = now;
+              reg.update().catch(() => {});
+            };
+
+            reg.update().catch(() => {});
+
             document.addEventListener('visibilitychange', () => {
               if (document.visibilityState === 'visible') {
-                reg.update().catch(() => {});
+                checkForUpdate();
               }
             });
+
+            window.addEventListener('focus', checkForUpdate);
+            window.addEventListener('pageshow', (event) => {
+              if (event.persisted) {
+                window.location.reload();
+                return;
+              }
+              checkForUpdate();
+            });
+
+            window.setInterval(checkForUpdate, 5 * 60 * 1000);
           } catch {
             // ignore SW registration failure
           }

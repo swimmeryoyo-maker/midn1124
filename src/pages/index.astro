@@ -1,5 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
+
+Astro.response.headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+Astro.response.headers.set('Pragma', 'no-cache');
+Astro.response.headers.set('Expires', '0');
 ---
 
 <Layout title="midnight">
@@ -285,6 +289,33 @@ import Layout from '../layouts/Layout.astro';
           <button id="btn-refresh-week" class="btn-sm">🔄 同步最新台灣時間與人力表</button>
         </div>
 
+        <!-- 公布人力總表（最左側縱軸：已註冊成員 / 最上方橫軸：調查日期） -->
+        <div class="avail-matrix-section" style="margin-bottom: 18px;">
+          <div class="avail-matrix-header">
+            <div class="avail-matrix-title-group">
+              <h3 style="margin: 0;">📊 人力表總覽</h3>
+              <span id="avail-matrix-subtitle" class="matrix-subtitle"></span>
+            </div>
+            <div class="avail-matrix-legend">
+              <span><span class="cell-badge cell-yes">✅</span> 可出席</span>
+              <span><span class="cell-badge cell-no">—</span> 無法</span>
+              <span><span class="cell-badge cell-absent">🚫</span> 不克出席</span>
+              <span><span class="cell-badge cell-pending">未填</span> 尚未填寫</span>
+            </div>
+          </div>
+          <div class="table-wrap avail-matrix-wrap">
+            <table class="avail-matrix-table">
+              <thead id="avail-summary-head">
+                <tr>
+                  <th class="sticky-col corner-cell">成員 \ 日期</th>
+                </tr>
+              </thead>
+              <tbody id="avail-summary-body"></tbody>
+              <tfoot id="avail-summary-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
         <div class="grid-2">
           <!-- 線上人力調查表 -->
           <div>
@@ -325,22 +356,9 @@ import Layout from '../layouts/Layout.astro';
             <div id="avail-status" class="status-msg"></div>
           </div>
 
-          <!-- 公布人力總表 + 成員明細表 -->
+          <!-- 成員明細表 -->
           <div>
-            <h3 style="margin-top: 0;">📊 人力表總覽 (按日期顯示可出席成員)</h3>
-            <div class="table-wrap" style="margin-bottom: 16px;">
-              <table>
-                <thead>
-                  <tr>
-                    <th>日期 (星期)</th>
-                    <th>可出席成員與備註</th>
-                  </tr>
-                </thead>
-                <tbody id="avail-summary-body"></tbody>
-              </table>
-            </div>
-
-            <h3>👥 已填寫成員明細表</h3>
+            <h3 style="margin-top: 0;">👥 已填寫成員明細表</h3>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -482,6 +500,7 @@ import Layout from '../layouts/Layout.astro';
       options: RequestInit = {}
     ): Promise<T & { ok?: boolean; error?: string; message?: string }> {
       const res = await fetch(url, {
+        cache: 'no-store',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
         ...options,
@@ -607,8 +626,46 @@ import Layout from '../layouts/Layout.astro';
         .join('');
     }
 
+    type AvailabilityCellStatus = 'available' | 'unavailable' | 'absent' | 'pending';
+
+    interface AvailabilityMatrixRow {
+      username: string;
+      hasSubmitted: boolean;
+      absent: boolean;
+      note: string;
+      updated_at: string;
+      statuses: AvailabilityCellStatus[];
+    }
+
+    function formatMatrixDateHeader(fullDate: string): string {
+      const short = fullDate.slice(5);
+      const spaceIdx = short.indexOf(' ');
+      if (spaceIdx === -1) return escapeHtml(short);
+      const md = short.slice(0, spaceIdx);
+      const wd = short.slice(spaceIdx + 1);
+      return `<span class="date-md">${escapeHtml(md)}</span><span class="date-wd">${escapeHtml(wd)}</span>`;
+    }
+
+    function renderMatrixCell(status: AvailabilityCellStatus, note: string): string {
+      const noteTip = note ? `（備註：${note}）` : '';
+      if (status === 'available') {
+        return `<td class="matrix-cell"><span class="cell-badge cell-yes" title="${escapeHtml(`可出席${noteTip}`)}">✅</span></td>`;
+      }
+      if (status === 'absent') {
+        return `<td class="matrix-cell"><span class="cell-badge cell-absent" title="${escapeHtml(`本週不克出席${noteTip}`)}">🚫</span></td>`;
+      }
+      if (status === 'unavailable') {
+        return `<td class="matrix-cell"><span class="cell-badge cell-no" title="${escapeHtml(`未勾選此日${noteTip}`)}">—</span></td>`;
+      }
+      return `<td class="matrix-cell"><span class="cell-badge cell-pending" title="尚未填寫">未填</span></td>`;
+    }
+
     function renderAvailabilityTables(avail: {
-      byDate: Array<{ date: string; attendeesText: string }>;
+      weekLabel?: string;
+      weekDates: string[];
+      members?: string[];
+      matrix: AvailabilityMatrixRow[];
+      dateCounts?: number[];
       records: Array<{
         username: string;
         days: string[];
@@ -617,14 +674,61 @@ import Layout from '../layouts/Layout.astro';
         updated_at: string;
       }>;
     }) {
-      $('avail-summary-body').innerHTML = avail.byDate
-        .map(
-          (row) => `<tr>
-            <td>${escapeHtml(row.date)}</td>
-            <td class="wrap-cell">${escapeHtml(row.attendeesText)}</td>
-          </tr>`
-        )
-        .join('');
+      if (Array.isArray(avail.members)) {
+        state.members = avail.members;
+      }
+
+      const weekDates = avail.weekDates || [];
+      const weekLabel = avail.weekLabel || state.weekType;
+      const subtitleEl = $('avail-matrix-subtitle');
+      if (weekDates.length >= 2) {
+        subtitleEl.textContent = `${weekLabel}（${weekDates[0].slice(5)} ～ ${weekDates[weekDates.length - 1].slice(5)}）`;
+      } else {
+        subtitleEl.textContent = weekLabel;
+      }
+
+      $('avail-summary-head').innerHTML = `<tr>
+        <th class="sticky-col corner-cell">成員 \\ 日期</th>
+        ${weekDates
+          .map(
+            (d) =>
+              `<th class="date-col" title="${escapeHtml(d)}">${formatMatrixDateHeader(d)}</th>`
+          )
+          .join('')}
+      </tr>`;
+
+      const matrix = avail.matrix || [];
+      if (!matrix.length) {
+        $('avail-summary-body').innerHTML = `<tr><td colspan="${weekDates.length + 1}" style="text-align:center;color:var(--text-muted);">尚無已註冊成員</td></tr>`;
+      } else {
+        $('avail-summary-body').innerHTML = matrix
+          .map((row) => {
+            const isMe = row.username === state.user?.username;
+            const noteBadge = row.note
+              ? `<span class="member-note-dot" title="${escapeHtml(`備註：${row.note}`)}">💬</span>`
+              : '';
+            const rowTitle = row.note ? `${row.username}｜備註：${row.note}` : row.username;
+            const cells = row.statuses.map((st) => renderMatrixCell(st, row.note)).join('');
+            return `<tr class="${isMe ? 'is-current-user' : ''}">
+              <th scope="row" class="sticky-col member-col" title="${escapeHtml(rowTitle)}">
+                <span class="member-name">${escapeHtml(row.username)}</span>${noteBadge}
+              </th>
+              ${cells}
+            </tr>`;
+          })
+          .join('');
+      }
+
+      const dateCounts = avail.dateCounts || weekDates.map(() => 0);
+      $('avail-summary-foot').innerHTML = `<tr>
+        <th scope="row" class="sticky-col foot-label">可出席人數</th>
+        ${dateCounts
+          .map(
+            (cnt) =>
+              `<td class="count-cell ${cnt > 0 ? 'has-attendees' : ''}">${cnt} 人</td>`
+          )
+          .join('')}
+      </tr>`;
 
       if (!avail.records.length) {
         $('member-records-body').innerHTML =
@@ -687,6 +791,9 @@ import Layout from '../layouts/Layout.astro';
       $('btn-nav-projects').className = `main-nav-btn ${isProj ? 'active' : 'inactive'}`;
       $('btn-nav-manpower').className = `main-nav-btn ${isMan ? 'active' : 'inactive'}`;
       $('btn-nav-account').className = `main-nav-btn ${isAcc ? 'active' : 'inactive'}`;
+      if (isMan && state.user) {
+        loadAvailabilityView(false);
+      }
       if (isAcc && state.user?.role === 'admin') {
         loadAdminUsers();
       }
@@ -737,7 +844,7 @@ import Layout from '../layouts/Layout.astro';
         $<HTMLInputElement>('avail-absent').checked = res.myAvailForm.absent;
         $<HTMLInputElement>('avail-note').value = res.myAvailForm.note;
         $('avail-status').textContent = res.myAvailForm.hasSubmitted
-          ? `📝 已載入【${res.user.username}】的下週調查紀錄，可直接修改。`
+          ? `📝 已載入【${res.user.username}】在「${res.availability.weekLabel || state.weekType}」的紀錄，可直接修改。`
           : '';
 
         if (res.projectDraft) {

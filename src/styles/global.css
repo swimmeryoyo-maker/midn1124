@@ -387,6 +387,198 @@ td.wrap-cell {
   min-width: 200px;
 }
 
+/* Workforce overview matrix (Left axis: registered users, Top axis: survey dates) */
+.avail-matrix-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.avail-matrix-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.matrix-subtitle {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background-color: rgba(3, 218, 198, 0.12);
+  border: 1px solid rgba(3, 218, 198, 0.35);
+  color: var(--teal);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.avail-matrix-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.avail-matrix-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.avail-matrix-table {
+  width: 100%;
+  min-width: 580px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.avail-matrix-table th,
+.avail-matrix-table td {
+  border-bottom: 1px solid #232838;
+}
+
+.avail-matrix-table th.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 112px;
+  max-width: 170px;
+  border-right: 1px solid var(--border-block);
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.28);
+}
+
+.avail-matrix-table thead th.sticky-col.corner-cell {
+  z-index: 4;
+  background-color: var(--bg-pill);
+  color: var(--accent);
+  text-align: left;
+}
+
+.avail-matrix-table thead th.date-col {
+  text-align: center;
+  padding: 9px 6px;
+  min-width: 66px;
+  background-color: var(--bg-pill);
+}
+
+.avail-matrix-table .date-md {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.25;
+  color: var(--accent);
+}
+
+.avail-matrix-table .date-wd {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.avail-matrix-table tbody th.member-col {
+  background-color: #151924;
+  color: var(--text-main);
+  font-weight: 700;
+  text-align: left;
+  padding: 9px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avail-matrix-table tbody tr:hover th.member-col {
+  background-color: #1d2130;
+}
+
+.avail-matrix-table tbody tr.is-current-user td {
+  background-color: rgba(187, 134, 252, 0.08);
+}
+
+.avail-matrix-table tbody tr.is-current-user th.member-col {
+  background-color: #211d32;
+  color: #e9d5ff;
+}
+
+.member-note-dot {
+  margin-left: 5px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.avail-matrix-table td.matrix-cell {
+  text-align: center;
+  padding: 8px 6px;
+}
+
+.cell-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cell-badge.cell-yes {
+  background-color: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #34d399;
+}
+
+.cell-badge.cell-absent {
+  background-color: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+
+.cell-badge.cell-no {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.cell-badge.cell-pending {
+  background-color: rgba(148, 163, 184, 0.1);
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.avail-matrix-table tfoot th.foot-label,
+.avail-matrix-table tfoot td.count-cell {
+  background-color: #1b1f2c;
+  border-top: 1px solid var(--border-block);
+  border-bottom: none;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 9px 6px;
+}
+
+.avail-matrix-table tfoot th.foot-label {
+  z-index: 3;
+  color: var(--text-muted);
+  text-align: left;
+  padding-left: 12px;
+}
+
+.avail-matrix-table tfoot td.count-cell {
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.avail-matrix-table tfoot td.count-cell.has-attendees {
+  color: var(--teal);
+}
+
 .status-msg {
   font-size: 14px;
   min-height: 22px;
@@ -519,5 +711,20 @@ td.wrap-cell {
     left: 12px;
     right: 12px;
     max-width: none;
+  }
+  .avail-matrix-table {
+    min-width: 500px;
+    font-size: 13px;
+  }
+  .avail-matrix-table th.sticky-col {
+    min-width: 88px;
+    max-width: 118px;
+    padding: 8px;
+  }
+  .avail-matrix-table thead th.date-col,
+  .avail-matrix-table td.matrix-cell,
+  .avail-matrix-table tfoot td.count-cell {
+    padding: 7px 4px;
+    min-width: 56px;
   }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stagesync-pwa-v3';
+const CACHE_NAME = 'stagesync-pwa-v4';
 const APP_SHELL = ['/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname === '/sw.js') {
     if (url.pathname.startsWith('/api/')) {
       event.respondWith(
-        fetch(request).catch(
+        fetch(request, { cache: 'no-store' }).catch(
           () =>
             new Response(
               JSON.stringify({ ok: false, error: '⚠️ 目前離線中，請檢查網路連線後再試。' }),

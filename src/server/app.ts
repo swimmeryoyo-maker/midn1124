@@ -62,6 +62,12 @@ function getTimeMeta() {
 
 export const app = new Hono<AppEnv>().basePath('/api');
 
+app.use('/*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store, no-cache, must-revalidate');
+  c.header('Pragma', 'no-cache');
+});
+
 app.get('/health', async (c) => {
   try {
     await c.env.DB.prepare('SELECT 1').first();

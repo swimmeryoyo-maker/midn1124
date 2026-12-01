@@ -150,17 +150,32 @@ def get_availability_df(week_type="下週調查表"):
     week_dates = get_week_dates(offset)
     week_key = week_dates[0][:10]
     db = load_db()
+    members = list(db.get("users", {}).keys())
     week_data = db.get("availability", {}).get(week_key, {})
 
+    cols = ["成員 \\ 日期"] + [d[5:] for d in week_dates]
     rows = []
-    for d in week_dates:
-        attendees = []
-        for uname, info in week_data.items():
-            if not info.get("absent") and d in info.get("days", []):
-                note_str = f" ({info['note']})" if info.get("note") else ""
-                attendees.append(f"{uname}{note_str}")
-        rows.append([d, "、".join(attendees) if attendees else "（尚無人登記可出席）"])
-    return pd.DataFrame(rows, columns=["日期 (星期)", "可出席成員與備註"])
+    date_counts = [0] * len(week_dates)
+
+    for uname in members:
+        info = week_data.get(uname)
+        if not info:
+            rows.append([uname] + ["未填"] * len(week_dates))
+        elif info.get("absent"):
+            rows.append([uname] + ["🚫"] * len(week_dates))
+        else:
+            days_set = set(info.get("days", []))
+            row = [uname]
+            for idx, d in enumerate(week_dates):
+                if d in days_set:
+                    row.append("✅")
+                    date_counts[idx] += 1
+                else:
+                    row.append("—")
+            rows.append(row)
+
+    rows.append(["可出席人數"] + [f"{cnt} 人" for cnt in date_counts])
+    return pd.DataFrame(rows, columns=cols)
 
 def get_member_avail_records_df(week_type="下週調查表"):
     offset = 0 if week_type == "當週人力" else 1
@@ -636,7 +651,7 @@ def submit_availability(current_user, user_role, target_user_override, week_type
     if not current_user:
         return (
             "⚠️ 請先登入",
-            pd.DataFrame(columns=["日期 (星期)", "可出席成員與備註"]),
+            get_availability_df(week_type),
             pd.DataFrame(columns=["成員姓名", "可配合日期", "備註", "最後更新"]),
             get_week_banner_text(),
             gr.update()
@@ -1025,6 +1040,13 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
                 )
                 btn_refresh_week = gr.Button("🔄 同步最新台灣時間與人力表", size="sm")
 
+            gr.Markdown("### 📊 人力表總覽（最左側：已註冊成員 ｜ 最上方：調查日期 ｜ ✅可出席 / —無法 / 🚫不克出席 / 未填）")
+            avail_summary_table = gr.Dataframe(
+                headers=["成員 \\ 日期"] + [d[5:] for d in get_week_dates(1)],
+                interactive=False,
+                wrap=False
+            )
+
             with gr.Row():
                 # 左側 (PC端) / 上方 (手機端)：線上人力調查表
                 with gr.Column(scale=1):
@@ -1049,14 +1071,8 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
                         btn_submit_avail = gr.Button("📤 送出並更新人力表", variant="primary")
                     avail_status = gr.Markdown("")
 
-                # 右側 (PC端) / 下方 (手機端)：公布人力總表 + 成員明細表
+                # 右側 (PC端) / 下方 (手機端)：成員明細表
                 with gr.Column(scale=1):
-                    gr.Markdown("### 📊 人力表總覽 (按日期顯示可出席成員)")
-                    avail_summary_table = gr.Dataframe(
-                        headers=["日期 (星期)", "可出席成員與備註"],
-                        interactive=False,
-                        wrap=True
-                    )
                     gr.Markdown("### 👥 已填寫成員明細表")
                     member_records_table = gr.Dataframe(
                         headers=["成員姓名", "可配合日期", "備註", "最後更新"],

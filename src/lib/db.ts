@@ -116,25 +116,89 @@ export async function getProjects(db: D1Database, category?: string): Promise<Pr
   return results.map(mapProjectRow);
 }
 
+export type AvailabilityCellStatus = 'available' | 'unavailable' | 'absent' | 'pending';
+
+export interface AvailabilityMatrixRow {
+  username: string;
+  hasSubmitted: boolean;
+  absent: boolean;
+  note: string;
+  updated_at: string;
+  statuses: AvailabilityCellStatus[];
+}
+
 export async function getAvailabilityForWeek(
   db: D1Database,
-  weekType: string
+  weekType: string,
+  preloadedMembers?: string[]
 ): Promise<{
   weekKey: string;
+  weekLabel: string;
   weekDates: string[];
+  members: string[];
   records: AvailabilityRecord[];
+  matrix: AvailabilityMatrixRow[];
+  dateCounts: number[];
   byDate: Array<{ date: string; attendeesText: string }>;
 }> {
   const offset = getWeekOffset(weekType);
   const weekDates = getWeekDates(offset);
   const weekKey = getWeekKey(offset);
+  const weekLabel = offset === 0 ? '當週人力' : '下週調查表';
 
-  const { results } = await db
-    .prepare('SELECT * FROM availability WHERE week_key = ? ORDER BY username ASC')
-    .bind(weekKey)
-    .all<RawAvailabilityRow>();
+  const [members, availQuery] = await Promise.all([
+    preloadedMembers ? Promise.resolve(preloadedMembers) : getMemberList(db),
+    db
+      .prepare('SELECT * FROM availability WHERE week_key = ? ORDER BY username ASC')
+      .bind(weekKey)
+      .all<RawAvailabilityRow>(),
+  ]);
 
-  const records = results.map(mapAvailabilityRow);
+  const records = availQuery.results.map(mapAvailabilityRow);
+  const recordByUser = new Map<string, AvailabilityRecord>();
+  for (const rec of records) {
+    recordByUser.set(rec.username, rec);
+  }
+
+  const matrix: AvailabilityMatrixRow[] = members.map((username) => {
+    const rec = recordByUser.get(username);
+    if (!rec) {
+      return {
+        username,
+        hasSubmitted: false,
+        absent: false,
+        note: '',
+        updated_at: '',
+        statuses: weekDates.map(() => 'pending' as const),
+      };
+    }
+    if (rec.absent) {
+      return {
+        username,
+        hasSubmitted: true,
+        absent: true,
+        note: rec.note,
+        updated_at: rec.updated_at,
+        statuses: weekDates.map(() => 'absent' as const),
+      };
+    }
+    const daySet = new Set(rec.days);
+    return {
+      username,
+      hasSubmitted: true,
+      absent: false,
+      note: rec.note,
+      updated_at: rec.updated_at,
+      statuses: weekDates.map(
+        (d): AvailabilityCellStatus => (daySet.has(d) ? 'available' : 'unavailable')
+      ),
+    };
+  });
+
+  const dateCounts = weekDates.map((_, idx) =>
+    matrix.reduce((sum, row) => sum + (row.statuses[idx] === 'available' ? 1 : 0), 0)
+  );
+
   const byDate = weekDates.map((d) => {
     const attendees: string[] = [];
     for (const rec of records) {
@@ -148,7 +212,7 @@ export async function getAvailabilityForWeek(
     };
   });
 
-  return { weekKey, weekDates, records, byDate };
+  return { weekKey, weekLabel, weekDates, members, records, matrix, dateCounts, byDate };
 }
 
 function evalSegmentStatus(required: string[], availableSet: Set<string>): string {
