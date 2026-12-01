@@ -297,10 +297,9 @@ Astro.response.headers.set('Expires', '0');
               <span id="avail-matrix-subtitle" class="matrix-subtitle"></span>
             </div>
             <div class="avail-matrix-legend">
-              <span><span class="cell-badge cell-yes">✅</span> 可出席</span>
-              <span><span class="cell-badge cell-no">—</span> 無法</span>
-              <span><span class="cell-badge cell-absent">🚫</span> 不克出席</span>
-              <span><span class="cell-badge cell-pending">未填</span> 尚未填寫</span>
+              <span><span class="cell-badge cell-yes">✅</span> 準時出席</span>
+              <span><span class="cell-badge cell-late">19:30</span> 延後到達時間</span>
+              <span class="legend-blank-note">空白：本日不克出席／未填</span>
             </div>
           </div>
           <div class="table-wrap avail-matrix-wrap">
@@ -332,21 +331,14 @@ Astro.response.headers.set('Expires', '0');
               <input id="admin-override-user" type="text" placeholder="管理者登入時可輸入成員姓名" />
             </div>
 
-            <div style="margin-bottom: 10px;">
-              <label class="field-label">可配合日期 (週一～週日複選)</label>
-              <div id="avail-days-group" class="pill-group"></div>
-            </div>
-
-            <div style="margin-bottom: 10px;">
-              <label class="pill-item">
-                <input id="avail-absent" type="checkbox" />
-                <span>🚫 本週不克出席 (勾選後忽略上方日期)</span>
-              </label>
+            <div style="margin-bottom: 12px;">
+              <label class="field-label">每日出席狀態（週一～週日，免勾日期，直接點選狀態）</label>
+              <div id="avail-schedule-list" class="avail-schedule-list"></div>
             </div>
 
             <div style="margin-bottom: 12px;">
               <label class="field-label" for="avail-note">備註 (選填)</label>
-              <input id="avail-note" type="text" placeholder="例如：週三 19:00 後可到" />
+              <input id="avail-note" type="text" placeholder="例如：需提前離開或其他補充事項" />
             </div>
 
             <div class="row">
@@ -626,15 +618,115 @@ Astro.response.headers.set('Expires', '0');
         .join('');
     }
 
-    type AvailabilityCellStatus = 'available' | 'unavailable' | 'absent' | 'pending';
+    type DayAttendanceStatus = 'ontime' | 'late' | 'absent';
+
+    interface DayScheduleEntry {
+      status: DayAttendanceStatus;
+      time?: string;
+    }
+
+    type WeekSchedule = Record<string, DayScheduleEntry>;
+
+    type AvailabilityCellStatus = 'ontime' | 'late' | 'absent' | 'empty';
+
+    interface AvailabilityMatrixCell {
+      status: AvailabilityCellStatus;
+      time?: string;
+    }
 
     interface AvailabilityMatrixRow {
       username: string;
       hasSubmitted: boolean;
-      absent: boolean;
       note: string;
       updated_at: string;
-      statuses: AvailabilityCellStatus[];
+      cells: AvailabilityMatrixCell[];
+    }
+
+    function renderAvailScheduleForm(weekDates: string[], schedule: WeekSchedule = {}) {
+      const container = $('avail-schedule-list');
+      container.innerHTML = weekDates
+        .map((dateStr, idx) => {
+          const entry = schedule[dateStr];
+          const status = entry?.status || '';
+          const lateTime = entry?.status === 'late' ? entry.time || '' : '';
+          const radioName = `avail-day-status-${idx}`;
+          return `<div class="avail-day-row" data-date="${escapeHtml(dateStr)}">
+            <div class="avail-day-label">${escapeHtml(dateStr.slice(5))}</div>
+            <div class="avail-day-controls">
+              <div class="pill-group avail-status-group">
+                <label class="pill-item pill-ontime">
+                  <input type="radio" name="${radioName}" value="ontime" ${status === 'ontime' ? 'checked' : ''} />
+                  <span>✅ 準時出席</span>
+                </label>
+                <label class="pill-item pill-late">
+                  <input type="radio" name="${radioName}" value="late" ${status === 'late' ? 'checked' : ''} />
+                  <span>🕒 延後到達時間</span>
+                </label>
+                <label class="pill-item pill-absent">
+                  <input type="radio" name="${radioName}" value="absent" ${status === 'absent' ? 'checked' : ''} />
+                  <span>🚫 本日不克出席</span>
+                </label>
+              </div>
+              <div class="avail-late-time-wrap${status === 'late' ? '' : ' hidden'}">
+                <input
+                  type="text"
+                  class="avail-late-time-input"
+                  value="${escapeHtml(lateTime)}"
+                  placeholder="請填寫到達時間（例如：19:30）"
+                  maxlength="20"
+                />
+              </div>
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      container.querySelectorAll<HTMLDivElement>('.avail-day-row').forEach((row) => {
+        const timeWrap = row.querySelector<HTMLDivElement>('.avail-late-time-wrap');
+        const timeInput = row.querySelector<HTMLInputElement>('.avail-late-time-input');
+        row.querySelectorAll<HTMLInputElement>('input[type="radio"]').forEach((radio) => {
+          radio.addEventListener('change', () => {
+            const isLate = radio.checked && radio.value === 'late';
+            if (timeWrap) timeWrap.classList.toggle('hidden', !isLate);
+            if (isLate && timeInput) {
+              timeInput.focus();
+            }
+          });
+        });
+      });
+    }
+
+    function collectAvailSchedule(): {
+      schedule: WeekSchedule;
+      missingTimeDates: string[];
+      firstMissingInput: HTMLInputElement | null;
+    } {
+      const container = $('avail-schedule-list');
+      const schedule: WeekSchedule = {};
+      const missingTimeDates: string[] = [];
+      let firstMissingInput: HTMLInputElement | null = null;
+
+      container.querySelectorAll<HTMLDivElement>('.avail-day-row').forEach((row) => {
+        const dateStr = row.dataset.date || '';
+        if (!dateStr) return;
+        const checked = row.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+        if (!checked) return;
+
+        const status = checked.value as DayAttendanceStatus;
+        if (status === 'late') {
+          const timeInput = row.querySelector<HTMLInputElement>('.avail-late-time-input');
+          const timeVal = (timeInput?.value || '').trim();
+          if (!timeVal) {
+            missingTimeDates.push(dateStr.slice(5));
+            if (!firstMissingInput && timeInput) firstMissingInput = timeInput;
+          }
+          schedule[dateStr] = { status: 'late', time: timeVal };
+        } else if (status === 'ontime' || status === 'absent') {
+          schedule[dateStr] = { status };
+        }
+      });
+
+      return { schedule, missingTimeDates, firstMissingInput };
     }
 
     function formatMatrixDateHeader(fullDate: string): string {
@@ -646,18 +738,19 @@ Astro.response.headers.set('Expires', '0');
       return `<span class="date-md">${escapeHtml(md)}</span><span class="date-wd">${escapeHtml(wd)}</span>`;
     }
 
-    function renderMatrixCell(status: AvailabilityCellStatus, note: string): string {
+    function renderMatrixCell(cell: AvailabilityMatrixCell, note: string): string {
       const noteTip = note ? `（備註：${note}）` : '';
-      if (status === 'available') {
-        return `<td class="matrix-cell"><span class="cell-badge cell-yes" title="${escapeHtml(`可出席${noteTip}`)}">✅</span></td>`;
+      if (cell.status === 'ontime') {
+        return `<td class="matrix-cell"><span class="cell-badge cell-yes" title="${escapeHtml(`準時出席${noteTip}`)}">✅</span></td>`;
       }
-      if (status === 'absent') {
-        return `<td class="matrix-cell"><span class="cell-badge cell-absent" title="${escapeHtml(`本週不克出席${noteTip}`)}">🚫</span></td>`;
+      if (cell.status === 'late') {
+        const timeText = (cell.time || '').trim() || '延後';
+        return `<td class="matrix-cell"><span class="cell-badge cell-late" title="${escapeHtml(`延後到達：${timeText}${noteTip}`)}">${escapeHtml(timeText)}</span></td>`;
       }
-      if (status === 'unavailable') {
-        return `<td class="matrix-cell"><span class="cell-badge cell-no" title="${escapeHtml(`未勾選此日${noteTip}`)}">—</span></td>`;
+      if (cell.status === 'absent') {
+        return `<td class="matrix-cell" title="${escapeHtml(`本日不克出席${noteTip}`)}"></td>`;
       }
-      return `<td class="matrix-cell"><span class="cell-badge cell-pending" title="尚未填寫">未填</span></td>`;
+      return `<td class="matrix-cell"></td>`;
     }
 
     function renderAvailabilityTables(avail: {
@@ -669,6 +762,7 @@ Astro.response.headers.set('Expires', '0');
       records: Array<{
         username: string;
         days: string[];
+        schedule?: WeekSchedule;
         absent: boolean;
         note: string;
         updated_at: string;
@@ -704,14 +798,17 @@ Astro.response.headers.set('Expires', '0');
         $('avail-summary-body').innerHTML = matrix
           .map((row) => {
             const isMe = row.username === state.user?.username;
+            const pendingTag = !row.hasSubmitted
+              ? `<span class="member-pending-tag" title="尚未填寫本週調查">未填</span>`
+              : '';
             const noteBadge = row.note
               ? `<span class="member-note-dot" title="${escapeHtml(`備註：${row.note}`)}">💬</span>`
               : '';
             const rowTitle = row.note ? `${row.username}｜備註：${row.note}` : row.username;
-            const cells = row.statuses.map((st) => renderMatrixCell(st, row.note)).join('');
+            const cells = row.cells.map((c) => renderMatrixCell(c, row.note)).join('');
             return `<tr class="${isMe ? 'is-current-user' : ''}">
               <th scope="row" class="sticky-col member-col" title="${escapeHtml(rowTitle)}">
-                <span class="member-name">${escapeHtml(row.username)}</span>${noteBadge}
+                <span class="member-name">${escapeHtml(row.username)}</span>${pendingTag}${noteBadge}
               </th>
               ${cells}
             </tr>`;
@@ -738,14 +835,25 @@ Astro.response.headers.set('Expires', '0');
 
       $('member-records-body').innerHTML = avail.records
         .map((rec) => {
-          const status = rec.absent
-            ? '🚫 本週不克出席'
-            : rec.days.length
-              ? rec.days.map((d) => d.slice(5)).join('、')
-              : '（未勾選日期）';
+          const attendParts: string[] = [];
+          const sched = rec.schedule || {};
+          for (const d of weekDates) {
+            const entry = sched[d];
+            if (entry?.status === 'ontime') {
+              attendParts.push(`${d.slice(5)} ✅`);
+            } else if (entry?.status === 'late') {
+              attendParts.push(`${d.slice(5)} 🕒${entry.time || '延後'}`);
+            }
+          }
+          const status =
+            attendParts.length > 0
+              ? attendParts.join('、')
+              : rec.absent
+                ? '🚫 本週不克出席'
+                : '（無可出席日期）';
           return `<tr>
             <td>${escapeHtml(rec.username)}</td>
-            <td>${escapeHtml(status)}</td>
+            <td class="wrap-cell">${escapeHtml(status)}</td>
             <td>${escapeHtml(rec.note)}</td>
             <td>${escapeHtml(rec.updated_at)}</td>
           </tr>`;
@@ -840,9 +948,8 @@ Astro.response.headers.set('Expires', '0');
       renderAvailabilityTables(res.availability);
 
       if (initial) {
-        renderCheckboxPills('avail-days-group', res.availability.weekDates, res.myAvailForm.days);
-        $<HTMLInputElement>('avail-absent').checked = res.myAvailForm.absent;
-        $<HTMLInputElement>('avail-note').value = res.myAvailForm.note;
+        renderAvailScheduleForm(res.availability.weekDates, res.myAvailForm.schedule || {});
+        $<HTMLInputElement>('avail-note').value = res.myAvailForm.note || '';
         $('avail-status').textContent = res.myAvailForm.hasSubmitted
           ? `📝 已載入【${res.user.username}】在「${res.availability.weekLabel || state.weekType}」的紀錄，可直接修改。`
           : '';
@@ -1199,9 +1306,8 @@ Astro.response.headers.set('Expires', '0');
           `/api/availability/user?weekType=${encodeURIComponent(state.weekType)}`
         );
         if (uRes.ok) {
-          renderCheckboxPills('avail-days-group', uRes.weekDates, uRes.days);
-          $<HTMLInputElement>('avail-absent').checked = uRes.absent;
-          $<HTMLInputElement>('avail-note').value = uRes.note;
+          renderAvailScheduleForm(uRes.weekDates, uRes.schedule || {});
+          $<HTMLInputElement>('avail-note').value = uRes.note || '';
           $('avail-status').textContent = uRes.hasSubmitted
             ? `📝 已載入【${uRes.targetUser}】在「${state.weekType}」的紀錄，可直接修改。`
             : '';
@@ -1226,9 +1332,8 @@ Astro.response.headers.set('Expires', '0');
         $('avail-status').textContent = res.error || '讀取失敗';
         return;
       }
-      renderCheckboxPills('avail-days-group', res.weekDates, res.days);
-      $<HTMLInputElement>('avail-absent').checked = res.absent;
-      $<HTMLInputElement>('avail-note').value = res.note;
+      renderAvailScheduleForm(res.weekDates, res.schedule || {});
+      $<HTMLInputElement>('avail-note').value = res.note || '';
       $('avail-status').textContent = res.message || '';
     }
 
@@ -1239,11 +1344,11 @@ Astro.response.headers.set('Expires', '0');
     });
 
     $('btn-draft-avail').addEventListener('click', async () => {
+      const { schedule } = collectAvailSchedule();
       const res = await api('/api/drafts/avail_draft', {
         method: 'PUT',
         body: JSON.stringify({
-          days: getCheckedValues('avail-days-group'),
-          absent: $<HTMLInputElement>('avail-absent').checked,
+          schedule,
           note: $<HTMLInputElement>('avail-note').value.trim(),
         }),
       });
@@ -1251,21 +1356,38 @@ Astro.response.headers.set('Expires', '0');
     });
 
     $('btn-submit-avail').addEventListener('click', async () => {
+      const { schedule, missingTimeDates, firstMissingInput } = collectAvailSchedule();
+      if (missingTimeDates.length > 0) {
+        const msg = `⚠️ 請填寫「延後到達時間」：${missingTimeDates.join('、')}`;
+        $('avail-status').textContent = msg;
+        showToast(msg, true);
+        firstMissingInput?.focus();
+        return;
+      }
+      if (Object.keys(schedule).length === 0) {
+        const msg = '⚠️ 請至少選擇一天的出席狀態！';
+        $('avail-status').textContent = msg;
+        showToast(msg, true);
+        return;
+      }
+
       const targetUser = $<HTMLInputElement>('admin-override-user').value.trim();
       const res = await api('/api/availability', {
         method: 'PUT',
         body: JSON.stringify({
           weekType: state.weekType,
           targetUser,
-          days: getCheckedValues('avail-days-group'),
-          absent: $<HTMLInputElement>('avail-absent').checked,
+          schedule,
           note: $<HTMLInputElement>('avail-note').value.trim(),
         }),
       });
       $('avail-status').textContent = res.message || res.error || '';
       if (res.ok) {
+        showToast(res.message || '已更新人力表');
         await loadAvailabilityView(false);
         await refreshDistribution();
+      } else if (res.error) {
+        showToast(res.error, true);
       }
     });
 

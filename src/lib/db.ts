@@ -18,10 +18,20 @@ export interface ProjectRecord {
   sort_order: number;
 }
 
+export type DayAttendanceStatus = 'ontime' | 'late' | 'absent';
+
+export interface DayScheduleEntry {
+  status: DayAttendanceStatus;
+  time?: string;
+}
+
+export type WeekSchedule = Record<string, DayScheduleEntry>;
+
 export interface AvailabilityRecord {
   week_key: string;
   username: string;
   days: string[];
+  schedule: WeekSchedule;
   absent: boolean;
   note: string;
   updated_at: string;
@@ -86,12 +96,76 @@ export function mapProjectRow(row: RawProjectRow): ProjectRecord {
   };
 }
 
+export function parseAvailabilitySchedule(
+  raw: string | null | undefined,
+  legacyAbsent = false,
+  allowedDates?: string[]
+): { schedule: WeekSchedule; days: string[]; absent: boolean } {
+  const allowedSet = allowedDates ? new Set(allowedDates) : null;
+  const schedule: WeekSchedule = {};
+
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        if (!legacyAbsent) {
+          for (const item of parsed) {
+            const d = String(item).trim();
+            if (!d) continue;
+            if (allowedSet && !allowedSet.has(d)) continue;
+            schedule[d] = { status: 'ontime' };
+          }
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+          const d = key.trim();
+          if (!d) continue;
+          if (allowedSet && !allowedSet.has(d)) continue;
+          if (!val || typeof val !== 'object') continue;
+          const entry = val as { status?: unknown; time?: unknown };
+          const status = entry.status;
+          if (status === 'ontime' || status === 'absent') {
+            schedule[d] = { status };
+          } else if (status === 'late') {
+            schedule[d] = {
+              status: 'late',
+              time: typeof entry.time === 'string' ? entry.time.trim() : '',
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+
+  if (legacyAbsent && Object.keys(schedule).length === 0 && allowedDates) {
+    for (const d of allowedDates) {
+      schedule[d] = { status: 'absent' };
+    }
+  }
+
+  const entries = Object.entries(schedule);
+  const days = entries
+    .filter(([, e]) => e.status === 'ontime' || e.status === 'late')
+    .map(([d]) => d);
+
+  const absent =
+    entries.length > 0
+      ? days.length === 0 && entries.every(([, e]) => e.status === 'absent')
+      : Boolean(legacyAbsent);
+
+  return { schedule, days, absent };
+}
+
 export function mapAvailabilityRow(row: RawAvailabilityRow): AvailabilityRecord {
+  const parsed = parseAvailabilitySchedule(row.days, Boolean(row.absent));
   return {
     week_key: row.week_key,
     username: row.username,
-    days: parseJsonArray(row.days),
-    absent: Boolean(row.absent),
+    days: parsed.days,
+    schedule: parsed.schedule,
+    absent: parsed.absent,
     note: row.note || '',
     updated_at: row.updated_at || '',
   };
@@ -116,15 +190,19 @@ export async function getProjects(db: D1Database, category?: string): Promise<Pr
   return results.map(mapProjectRow);
 }
 
-export type AvailabilityCellStatus = 'available' | 'unavailable' | 'absent' | 'pending';
+export type AvailabilityCellStatus = 'ontime' | 'late' | 'absent' | 'empty';
+
+export interface AvailabilityMatrixCell {
+  status: AvailabilityCellStatus;
+  time?: string;
+}
 
 export interface AvailabilityMatrixRow {
   username: string;
   hasSubmitted: boolean;
-  absent: boolean;
   note: string;
   updated_at: string;
-  statuses: AvailabilityCellStatus[];
+  cells: AvailabilityMatrixCell[];
 }
 
 export async function getAvailabilityForWeek(
@@ -166,44 +244,55 @@ export async function getAvailabilityForWeek(
       return {
         username,
         hasSubmitted: false,
-        absent: false,
         note: '',
         updated_at: '',
-        statuses: weekDates.map(() => 'pending' as const),
+        cells: weekDates.map((): AvailabilityMatrixCell => ({ status: 'empty' })),
       };
     }
-    if (rec.absent) {
-      return {
-        username,
-        hasSubmitted: true,
-        absent: true,
-        note: rec.note,
-        updated_at: rec.updated_at,
-        statuses: weekDates.map(() => 'absent' as const),
-      };
-    }
-    const daySet = new Set(rec.days);
+
+    const cells: AvailabilityMatrixCell[] = weekDates.map((d): AvailabilityMatrixCell => {
+      const entry = rec.schedule[d];
+      if (entry?.status === 'ontime') {
+        return { status: 'ontime' };
+      }
+      if (entry?.status === 'late') {
+        return { status: 'late', time: entry.time || '' };
+      }
+      if (entry?.status === 'absent' || rec.absent) {
+        return { status: 'absent' };
+      }
+      return { status: 'empty' };
+    });
+
     return {
       username,
       hasSubmitted: true,
-      absent: false,
       note: rec.note,
       updated_at: rec.updated_at,
-      statuses: weekDates.map(
-        (d): AvailabilityCellStatus => (daySet.has(d) ? 'available' : 'unavailable')
-      ),
+      cells,
     };
   });
 
   const dateCounts = weekDates.map((_, idx) =>
-    matrix.reduce((sum, row) => sum + (row.statuses[idx] === 'available' ? 1 : 0), 0)
+    matrix.reduce(
+      (sum, row) =>
+        sum +
+        (row.cells[idx].status === 'ontime' || row.cells[idx].status === 'late' ? 1 : 0),
+      0
+    )
   );
 
   const byDate = weekDates.map((d) => {
     const attendees: string[] = [];
     for (const rec of records) {
-      if (!rec.absent && rec.days.includes(d)) {
+      const entry = rec.schedule[d];
+      if (entry?.status === 'ontime') {
         attendees.push(rec.note ? `${rec.username} (${rec.note})` : rec.username);
+      } else if (entry?.status === 'late') {
+        const timePart = entry.time ? `延後 ${entry.time}` : '延後到達';
+        attendees.push(
+          rec.note ? `${rec.username} (${timePart} / ${rec.note})` : `${rec.username} (${timePart})`
+        );
       }
     }
     return {

@@ -12,6 +12,8 @@ import {
   getMemberList,
   getProjects,
   getSegmentDistribution,
+  parseAvailabilitySchedule,
+  type WeekSchedule,
 } from '../lib/db';
 import {
   formatTwFull,
@@ -261,24 +263,46 @@ app.get('/bootstrap', async (c) => {
 
   const mySubmitted = availData.records.find((r) => r.username === user.username);
   const availDraft = drafts.avail_draft as
-    | { days?: string[]; absent?: boolean; note?: string }
+    | { schedule?: WeekSchedule; days?: string[]; absent?: boolean; note?: string }
     | undefined;
 
-  const myAvailForm = mySubmitted
-    ? {
-        days: mySubmitted.days.filter((d) => availData.weekDates.includes(d)),
-        absent: mySubmitted.absent,
-        note: mySubmitted.note,
-        hasSubmitted: true,
+  let myAvailForm: {
+    schedule: WeekSchedule;
+    note: string;
+    hasSubmitted: boolean;
+  };
+
+  if (mySubmitted) {
+    const filtered: WeekSchedule = {};
+    for (const d of availData.weekDates) {
+      if (mySubmitted.schedule[d]) {
+        filtered[d] = mySubmitted.schedule[d];
+      } else if (mySubmitted.absent) {
+        filtered[d] = { status: 'absent' };
       }
-    : availDraft
-      ? {
-          days: (availDraft.days || []).filter((d) => availData.weekDates.includes(d)),
-          absent: Boolean(availDraft.absent),
-          note: availDraft.note || '',
-          hasSubmitted: false,
-        }
-      : { days: [], absent: false, note: '', hasSubmitted: false };
+    }
+    myAvailForm = {
+      schedule: filtered,
+      note: mySubmitted.note,
+      hasSubmitted: true,
+    };
+  } else if (availDraft) {
+    const rawDraft = availDraft.schedule
+      ? JSON.stringify(availDraft.schedule)
+      : JSON.stringify(availDraft.days || []);
+    const parsedDraft = parseAvailabilitySchedule(
+      rawDraft,
+      Boolean(availDraft.absent),
+      availData.weekDates
+    );
+    myAvailForm = {
+      schedule: parsedDraft.schedule,
+      note: availDraft.note || '',
+      hasSubmitted: false,
+    };
+  } else {
+    myAvailForm = { schedule: {}, note: '', hasSubmitted: false };
+  }
 
   return c.json({
     ok: true,
@@ -545,19 +569,17 @@ app.get('/availability/user', async (c) => {
     .first<{ days: string; absent: number; note: string }>();
 
   if (submitted) {
-    let parsedDays: string[] = [];
-    try {
-      parsedDays = JSON.parse(submitted.days);
-    } catch {
-      parsedDays = [];
-    }
+    const parsed = parseAvailabilitySchedule(
+      submitted.days,
+      Boolean(submitted.absent),
+      weekDates
+    );
     return c.json({
       ok: true,
       targetUser,
       hasSubmitted: true,
       weekDates,
-      days: parsedDays.filter((d) => weekDates.includes(d)),
-      absent: Boolean(submitted.absent),
+      schedule: parsed.schedule,
       note: submitted.note || '',
       message: `✏️ 已載入【${targetUser}】的紀錄，修改後請點擊送出。`,
     });
@@ -568,8 +590,7 @@ app.get('/availability/user', async (c) => {
     targetUser,
     hasSubmitted: false,
     weekDates,
-    days: [],
-    absent: false,
+    schedule: {},
     note: '',
     message: `ℹ️ 【${targetUser}】尚無該週紀錄。`,
   });
@@ -580,6 +601,7 @@ app.put('/availability', async (c) => {
   const body = await c.req.json<{
     weekType?: string;
     targetUser?: string;
+    schedule?: WeekSchedule;
     days?: string[];
     absent?: boolean;
     note?: string;
@@ -593,9 +615,31 @@ app.put('/availability', async (c) => {
   const targetUser = overrideUser && user.role === 'admin' ? overrideUser : user.username;
   const weekType = body.weekType || '下週調查表';
   const offset = getWeekOffset(weekType);
+  const weekDates = getWeekDates(offset);
   const weekKey = getWeekKey(offset);
-  const absent = Boolean(body.absent);
-  const days = absent ? [] : Array.isArray(body.days) ? body.days : [];
+
+  const rawPayload = body.schedule
+    ? JSON.stringify(body.schedule)
+    : JSON.stringify(Array.isArray(body.days) ? body.days : []);
+  const parsed = parseAvailabilitySchedule(rawPayload, Boolean(body.absent), weekDates);
+
+  const missingTimeDates = Object.entries(parsed.schedule)
+    .filter(([, entry]) => entry.status === 'late' && !(entry.time || '').trim())
+    .map(([d]) => d.slice(5));
+  if (missingTimeDates.length > 0) {
+    return c.json(
+      {
+        ok: false,
+        error: `⚠️ 請填寫「延後到達時間」：${missingTimeDates.join('、')}`,
+      },
+      400
+    );
+  }
+
+  if (Object.keys(parsed.schedule).length === 0) {
+    return c.json({ ok: false, error: '⚠️ 請至少選擇一天的出席狀態！' }, 400);
+  }
+
   const note = (body.note || '').trim();
   const updatedAt = formatTwShort();
 
@@ -608,7 +652,14 @@ app.put('/availability', async (c) => {
        note = excluded.note,
        updated_at = excluded.updated_at`
   )
-    .bind(weekKey, targetUser, JSON.stringify(days), absent ? 1 : 0, note, updatedAt)
+    .bind(
+      weekKey,
+      targetUser,
+      JSON.stringify(parsed.schedule),
+      parsed.absent ? 1 : 0,
+      note,
+      updatedAt
+    )
     .run();
 
   await c.env.DB.prepare(

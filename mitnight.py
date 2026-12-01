@@ -145,6 +145,68 @@ def get_project_choices():
     db = load_db()
     return [f"{p['id']} - {p['title']} ({p['category']})" for p in reversed(db.get("projects", []))]
 
+ATTEND_STATUS_OPTIONS = ["準時出席", "延後到達時間", "本日不克出席"]
+STATUS_LABEL_TO_CODE = {
+    "準時出席": "ontime",
+    "延後到達時間": "late",
+    "本日不克出席": "absent",
+}
+STATUS_CODE_TO_LABEL = {v: k for k, v in STATUS_LABEL_TO_CODE.items()}
+
+def extract_schedule(info, week_dates):
+    """將新格式 schedule 或舊格式 days/absent 統一轉為 {date: {status, time}}"""
+    if not info:
+        return {}
+    sched = {}
+    raw_sched = info.get("schedule")
+    if isinstance(raw_sched, dict):
+        for d in week_dates:
+            entry = raw_sched.get(d)
+            if not isinstance(entry, dict):
+                continue
+            st = entry.get("status")
+            if st in ("ontime", "absent"):
+                sched[d] = {"status": st}
+            elif st == "late":
+                sched[d] = {"status": "late", "time": str(entry.get("time", "")).strip()}
+        return sched
+
+    if info.get("absent"):
+        return {d: {"status": "absent"} for d in week_dates}
+    for d in info.get("days", []):
+        if d in week_dates:
+            sched[d] = {"status": "ontime"}
+    return sched
+
+def build_day_form_updates(week_dates, schedule):
+    radio_updates = []
+    time_updates = []
+    for d in week_dates:
+        entry = schedule.get(d)
+        code = entry.get("status") if isinstance(entry, dict) else None
+        label_val = STATUS_CODE_TO_LABEL.get(code)
+        time_val = entry.get("time", "") if code == "late" else ""
+        radio_updates.append(gr.update(label=d[5:], value=label_val))
+        time_updates.append(gr.update(value=time_val, visible=(code == "late")))
+    return radio_updates + time_updates
+
+def parse_day_form_inputs(week_dates, status_vals, time_vals):
+    schedule = {}
+    missing_time_dates = []
+    for idx, d in enumerate(week_dates):
+        st_label = status_vals[idx] if idx < len(status_vals) else None
+        code = STATUS_LABEL_TO_CODE.get(st_label)
+        if not code:
+            continue
+        if code == "late":
+            t_val = str(time_vals[idx] or "").strip() if idx < len(time_vals) else ""
+            if not t_val:
+                missing_time_dates.append(d[5:])
+            schedule[d] = {"status": "late", "time": t_val}
+        else:
+            schedule[d] = {"status": code}
+    return schedule, missing_time_dates
+
 def get_availability_df(week_type="下週調查表"):
     offset = 0 if week_type == "當週人力" else 1
     week_dates = get_week_dates(offset)
@@ -159,20 +221,19 @@ def get_availability_df(week_type="下週調查表"):
 
     for uname in members:
         info = week_data.get(uname)
-        if not info:
-            rows.append([uname] + ["未填"] * len(week_dates))
-        elif info.get("absent"):
-            rows.append([uname] + ["🚫"] * len(week_dates))
-        else:
-            days_set = set(info.get("days", []))
-            row = [uname]
-            for idx, d in enumerate(week_dates):
-                if d in days_set:
-                    row.append("✅")
-                    date_counts[idx] += 1
-                else:
-                    row.append("—")
-            rows.append(row)
+        sched = extract_schedule(info, week_dates)
+        row = [uname]
+        for idx, d in enumerate(week_dates):
+            entry = sched.get(d)
+            if entry and entry.get("status") == "ontime":
+                row.append("✅")
+                date_counts[idx] += 1
+            elif entry and entry.get("status") == "late":
+                row.append(entry.get("time") or "延後")
+                date_counts[idx] += 1
+            else:
+                row.append("")
+        rows.append(row)
 
     rows.append(["可出席人數"] + [f"{cnt} 人" for cnt in date_counts])
     return pd.DataFrame(rows, columns=cols)
@@ -186,11 +247,20 @@ def get_member_avail_records_df(week_type="下週調查表"):
 
     rows = []
     for uname, info in week_data.items():
-        if info.get("absent"):
+        sched = extract_schedule(info, week_dates)
+        parts = []
+        for d in week_dates:
+            entry = sched.get(d)
+            if entry and entry.get("status") == "ontime":
+                parts.append(f"{d[5:]} ✅")
+            elif entry and entry.get("status") == "late":
+                parts.append(f"{d[5:]} 🕒{entry.get('time') or '延後'}")
+        if parts:
+            status_str = "、".join(parts)
+        elif info.get("absent"):
             status_str = "🚫 本週不克出席"
         else:
-            days_list = info.get("days", [])
-            status_str = "、".join([x[5:] for x in days_list]) if days_list else "（未勾選日期）"
+            status_str = "（無可出席日期）"
         rows.append([
             uname,
             status_str,
@@ -207,15 +277,13 @@ def get_user_avail_form_values(username, week_type="下週調查表"):
 
     submitted = db.get("availability", {}).get(week_key, {}).get(username)
     if submitted:
-        valid_days = [d for d in submitted.get("days", []) if d in week_dates]
-        return valid_days, submitted.get("absent", False), submitted.get("note", ""), True
+        return extract_schedule(submitted, week_dates), submitted.get("note", ""), True
 
     draft = db.get("drafts", {}).get(username, {}).get("avail_draft")
     if draft:
-        valid_days = [d for d in draft.get("days", []) if d in week_dates]
-        return valid_days, draft.get("absent", False), draft.get("note", ""), False
+        return extract_schedule(draft, week_dates), draft.get("note", ""), False
 
-    return [], False, "", False
+    return {}, "", False
 
 def check_segment_distribution(selected_proj_str, week_type):
     cols = ["日期 (星期)", "A melo", "B melo", "C melo", "Last"]
@@ -247,7 +315,12 @@ def check_segment_distribution(selected_proj_str, week_type):
 
     rows = []
     for d in week_dates:
-        avail_today = {uname for uname, info in week_data.items() if not info.get("absent") and d in info.get("days", [])}
+        avail_today = set()
+        for uname, info in week_data.items():
+            sched = extract_schedule(info, week_dates)
+            entry = sched.get(d)
+            if entry and entry.get("status") in ("ontime", "late"):
+                avail_today.add(uname)
         rows.append([
             d[5:],
             eval_status(seg_a, avail_today),
@@ -263,7 +336,7 @@ def check_segment_distribution(selected_proj_str, week_type):
 def handle_auth(action, username, password, login_type):
     username = (username or "").strip()
     password = (password or "").strip()
-    empty_updates = [gr.update()] * 32  # 37 - 5 = 32 elements to match all required output components
+    empty_updates = [gr.update()] * 44  # 49 - 5 = 44 elements to match all required output components
 
     if not username or not password:
         gr.Warning("密碼或名稱錯誤")
@@ -294,7 +367,7 @@ def handle_auth(action, username, password, login_type):
     user_drafts = db.get("drafts", {}).get(username, {})
     p_draft = user_drafts.get("project_draft", {})
 
-    a_days, a_absent, a_note, has_submitted = get_user_avail_form_values(username, "下週調查表")
+    a_schedule, a_note, has_submitted = get_user_avail_form_values(username, "下週調查表")
     avail_hint = f"📝 已載入【{username}】的下週調查紀錄，可直接修改。" if has_submitted else ""
 
     role_badge = "👑 管理者" if user_role == "admin" else "👤 成員"
@@ -343,8 +416,7 @@ def handle_auth(action, username, password, login_type):
         gr.update(choices=member_choices, value=[m for m in parse_names_to_list(p_draft.get("c_melo", [])) if m in member_choices]),
         gr.update(choices=member_choices, value=[m for m in parse_names_to_list(p_draft.get("last", [])) if m in member_choices]),
         get_week_banner_text(),
-        gr.update(choices=next_dates, value=a_days),
-        a_absent,
+        *build_day_form_updates(next_dates, a_schedule),
         a_note,
         avail_hint,
         get_availability_df("下週調查表"),
@@ -622,32 +694,35 @@ def toggle_pin_or_delete(selected_proj_str, action, filter_cat, dist_week_type):
 # --- 當週/下週人力調查 ---
 def load_avail_for_edit(current_user, user_role, target_user_override, week_type):
     if not current_user:
-        return gr.update(), False, "", "⚠️ 請先登入"
+        return (*([gr.update()] * 14), "", "⚠️ 請先登入")
     override_name = (target_user_override or "").strip()
     if override_name and user_role != "admin":
-        return gr.update(), False, "", "⛔ 僅管理者可修改他人紀錄！"
+        return (*([gr.update()] * 14), "", "⛔ 僅管理者可修改他人紀錄！")
 
     target_user = override_name if (user_role == "admin" and override_name) else current_user
     dates = get_week_dates(0 if week_type == "當週人力" else 1)
-    days, absent, note, has_submitted = get_user_avail_form_values(target_user, week_type)
+    schedule, note, has_submitted = get_user_avail_form_values(target_user, week_type)
 
     if has_submitted:
         msg = f"✏️ 已載入【{target_user}】的紀錄，修改後請點擊送出。"
     else:
         msg = f"ℹ️ 【{target_user}】尚無該週紀錄。"
-    return gr.update(choices=dates, value=days), absent, note, msg
+    return (*build_day_form_updates(dates, schedule), note, msg)
 
-def save_avail_draft(current_user, days, absent, note):
+def save_avail_draft(current_user, week_type, note, *day_inputs):
     if not current_user:
         return "⚠️ 請先登入"
+    dates = get_week_dates(0 if week_type == "當週人力" else 1)
+    schedule, _ = parse_day_form_inputs(dates, day_inputs[:7], day_inputs[7:14])
     db = load_db()
     db.setdefault("drafts", {}).setdefault(current_user, {})["avail_draft"] = {
-        "days": days, "absent": absent, "note": note
+        "schedule": schedule,
+        "note": (note or "").strip()
     }
     save_db(db)
     return f"💾 [{now_tw().strftime('%H:%M:%S')}] 調查進度已暫存！"
 
-def submit_availability(current_user, user_role, target_user_override, week_type, days, absent, note, selected_proj_str, dist_week_type):
+def submit_availability(current_user, user_role, target_user_override, week_type, note, selected_proj_str, dist_week_type, *day_inputs):
     if not current_user:
         return (
             "⚠️ 請先登入",
@@ -674,10 +749,32 @@ def submit_availability(current_user, user_role, target_user_override, week_type
     week_key = week_dates[0][:10]
     tw_now_str = now_tw().strftime("%m/%d %H:%M")
 
+    schedule, missing_time_dates = parse_day_form_inputs(week_dates, day_inputs[:7], day_inputs[7:14])
+    if missing_time_dates:
+        return (
+            f"⚠️ 請填寫「延後到達時間」：{'、'.join(missing_time_dates)}",
+            get_availability_df(week_type),
+            get_member_avail_records_df(week_type),
+            get_week_banner_text(),
+            gr.update()
+        )
+    if not schedule:
+        return (
+            "⚠️ 請至少選擇一天的出席狀態！",
+            get_availability_df(week_type),
+            get_member_avail_records_df(week_type),
+            get_week_banner_text(),
+            gr.update()
+        )
+
+    attend_days = [d for d, e in schedule.items() if e.get("status") in ("ontime", "late")]
+    all_absent = len(attend_days) == 0 and all(e.get("status") == "absent" for e in schedule.values())
+
     db = load_db()
     db.setdefault("availability", {}).setdefault(week_key, {})[target_user] = {
-        "days": [] if absent else (days or []),
-        "absent": bool(absent),
+        "schedule": schedule,
+        "days": attend_days,
+        "absent": all_absent,
         "note": (note or "").strip(),
         "updated_at": tw_now_str
     }
@@ -1040,7 +1137,7 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
                 )
                 btn_refresh_week = gr.Button("🔄 同步最新台灣時間與人力表", size="sm")
 
-            gr.Markdown("### 📊 人力表總覽（最左側：已註冊成員 ｜ 最上方：調查日期 ｜ ✅可出席 / —無法 / 🚫不克出席 / 未填）")
+            gr.Markdown("### 📊 人力表總覽（最左側：已註冊成員 ｜ 最上方：調查日期 ｜ ✅準時出席 / 時間：延後到達 / 空白：本日不克出席）")
             avail_summary_table = gr.Dataframe(
                 headers=["成員 \\ 日期"] + [d[5:] for d in get_week_dates(1)],
                 interactive=False,
@@ -1059,12 +1156,31 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
                         placeholder="管理者登入時可輸入成員姓名"
                     )
 
-                    avail_days = gr.CheckboxGroup(
-                        choices=get_week_dates(1),
-                        label="可配合日期 (週一～週日複選)"
-                    )
-                    avail_absent = gr.Checkbox(label="🚫 本週不克出席 (勾選後忽略上方日期)")
-                    avail_note = gr.Textbox(label="備註 (選填)", placeholder="例如：週三 19:00 後可到")
+                    gr.Markdown("#### 每日出席狀態（週一～週日，免勾日期，直接點選狀態）")
+                    avail_day_radios = []
+                    avail_day_times = []
+                    for _d in get_week_dates(1):
+                        _r = gr.Radio(
+                            choices=ATTEND_STATUS_OPTIONS,
+                            value=None,
+                            label=_d[5:],
+                            interactive=True
+                        )
+                        _t = gr.Textbox(
+                            label="延後到達時間",
+                            placeholder="例如：19:30",
+                            visible=False,
+                            interactive=True
+                        )
+                        _r.change(
+                            fn=lambda v: gr.update(visible=(v == "延後到達時間")),
+                            inputs=[_r],
+                            outputs=[_t]
+                        )
+                        avail_day_radios.append(_r)
+                        avail_day_times.append(_t)
+
+                    avail_note = gr.Textbox(label="備註 (選填)", placeholder="例如：需提前離開或其他補充事項")
 
                     with gr.Row(elem_classes=["mobile-compact-row"]):
                         btn_draft_avail = gr.Button("💾 暫存調查進度")
@@ -1098,7 +1214,7 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
         cat_filter, project_table, proj_selector, dist_table,
         edit_proj_id, p_cat, p_title, p_main, p_sub, p_song, p_members, p_date, p_stick,
         p_a, p_b, p_c, p_last,
-        week_banner, avail_days, avail_absent, avail_note, avail_status, avail_summary_table, member_records_table
+        week_banner, *avail_day_radios, *avail_day_times, avail_note, avail_status, avail_summary_table, member_records_table
     ]
 
     btn_login.click(
@@ -1209,52 +1325,56 @@ with gr.Blocks(theme=custom_theme, css=custom_css, head=custom_head, title="Stag
     def switch_week_and_load_user_data(w_type, current_user):
         dates = get_week_dates(0 if w_type == "當週人力" else 1)
         if current_user:
-            days, absent, note, has_submitted = get_user_avail_form_values(current_user, w_type)
+            schedule, note, has_submitted = get_user_avail_form_values(current_user, w_type)
             hint = f"📝 已載入【{current_user}】在「{w_type}」的紀錄，可直接修改。" if has_submitted else ""
         else:
-            days, absent, note, hint = [], False, "", ""
+            schedule, note, hint = {}, "", ""
         return (
             get_week_banner_text(),
-            gr.update(choices=dates, value=days),
-            absent,
+            *build_day_form_updates(dates, schedule),
             note,
             hint,
             get_availability_df(w_type),
             get_member_avail_records_df(w_type)
         )
 
+    week_switch_outputs = [
+        week_banner, *avail_day_radios, *avail_day_times,
+        avail_note, avail_status, avail_summary_table, member_records_table
+    ]
     week_selector.change(
         fn=switch_week_and_load_user_data,
         inputs=[week_selector, state_user],
-        outputs=[week_banner, avail_days, avail_absent, avail_note, avail_status, avail_summary_table, member_records_table]
+        outputs=week_switch_outputs
     )
     btn_refresh_week.click(
         fn=switch_week_and_load_user_data,
         inputs=[week_selector, state_user],
-        outputs=[week_banner, avail_days, avail_absent, avail_note, avail_status, avail_summary_table, member_records_table]
+        outputs=week_switch_outputs
     )
 
+    avail_load_outputs = [*avail_day_radios, *avail_day_times, avail_note, avail_status]
     btn_load_my_avail.click(
         fn=lambda u, r, w: load_avail_for_edit(u, r, "", w),
         inputs=[state_user, state_role, week_selector],
-        outputs=[avail_days, avail_absent, avail_note, avail_status]
+        outputs=avail_load_outputs
     )
 
     btn_admin_load_avail.click(
         fn=load_avail_for_edit,
         inputs=[state_user, state_role, admin_override_user, week_selector],
-        outputs=[avail_days, avail_absent, avail_note, avail_status]
+        outputs=avail_load_outputs
     )
 
     btn_draft_avail.click(
         fn=save_avail_draft,
-        inputs=[state_user, avail_days, avail_absent, avail_note],
+        inputs=[state_user, week_selector, avail_note, *avail_day_radios, *avail_day_times],
         outputs=[avail_status]
     )
 
     btn_submit_avail.click(
         fn=submit_availability,
-        inputs=[state_user, state_role, admin_override_user, week_selector, avail_days, avail_absent, avail_note, proj_selector, dist_week_selector],
+        inputs=[state_user, state_role, admin_override_user, week_selector, avail_note, proj_selector, dist_week_selector, *avail_day_radios, *avail_day_times],
         outputs=[avail_status, avail_summary_table, member_records_table, week_banner, dist_table]
     )
 

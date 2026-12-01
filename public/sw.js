@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stagesync-pwa-v4';
+const CACHE_NAME = 'stagesync-pwa-v5';
 const APP_SHELL = ['/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
