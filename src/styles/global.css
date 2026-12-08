@@ -941,6 +941,42 @@ td.wrap-cell {
   min-width: 200px;
 }
 
+/* Manpower page left/right tabs (Overview vs Survey Form) */
+.manpower-tab-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 5px;
+  margin-bottom: 16px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-block);
+  border-radius: 13px;
+}
+
+.manpower-tab-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.manpower-tab-btn:hover:not(:disabled) {
+  background-color: rgba(169, 151, 214, 0.08);
+  border-color: transparent;
+  color: var(--text-strong);
+}
+
+.manpower-tab-btn.active {
+  background-color: rgba(169, 151, 214, 0.2);
+  border-color: rgba(169, 151, 214, 0.55);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
 /* Workforce overview matrix (Left axis: registered users, Top axis: survey dates) */
 .avail-matrix-header {
   display: flex;

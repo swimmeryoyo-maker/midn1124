@@ -324,63 +324,54 @@ Astro.response.headers.set('Expires', '0');
           <button id="btn-refresh-week" class="btn-sm">🔄 同步最新台灣時間與人力表</button>
         </div>
 
-        <!-- 公布人力總表（最左側縱軸：已註冊成員 / 最上方橫軸：調查日期） -->
-        <div class="avail-matrix-section" style="margin-bottom: 18px;">
-          <div class="avail-matrix-header">
-            <div class="avail-matrix-title-group">
-              <h3 style="margin: 0;">📊 人力表總覽</h3>
-              <span id="avail-matrix-subtitle" class="matrix-subtitle"></span>
-            </div>
-            <div class="avail-matrix-legend">
-              <span><span class="cell-badge cell-yes">✅</span> 準時出席</span>
-              <span><span class="cell-badge cell-late">19:30</span> 延後到達時間</span>
-              <span class="legend-blank-note">空白：本日不克出席／未填</span>
-            </div>
-          </div>
-          <div class="table-wrap avail-matrix-wrap">
-            <table class="avail-matrix-table">
-              <thead id="avail-summary-head">
-                <tr>
-                  <th class="sticky-col corner-cell">成員 \ 日期</th>
-                </tr>
-              </thead>
-              <tbody id="avail-summary-body"></tbody>
-              <tfoot id="avail-summary-foot"></tfoot>
-            </table>
-          </div>
+        <!-- 左右分頁切換按鈕：人力一覽表 / 填寫調查表 -->
+        <div class="manpower-tab-row" role="tablist" aria-label="人力頁面檢視切換">
+          <button
+            id="btn-manpower-overview"
+            class="manpower-tab-btn active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+          >
+            📊 人力一覽表
+          </button>
+          <button
+            id="btn-manpower-form"
+            class="manpower-tab-btn"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            📝 填寫調查表
+          </button>
         </div>
 
-        <div class="grid-2">
-          <!-- 線上人力調查表 -->
-          <div>
-            <h3 style="margin-top: 0;">📝 線上人力調查表</h3>
-            <div class="row" style="margin-bottom: 10px;">
-              <button id="btn-load-my-avail" class="btn-sm">✏️ 載入我的紀錄修改</button>
-              <button id="btn-admin-load-avail" class="btn-sm admin-only hidden">🔍 管理者載入成員</button>
+        <!-- 分頁一：人力一覽表（人力表總覽 + 已填寫成員明細表） -->
+        <div id="manpower-overview-panel">
+          <!-- 公布人力總表（最左側縱軸：已註冊成員 / 最上方橫軸：調查日期） -->
+          <div class="avail-matrix-section" style="margin-bottom: 18px;">
+            <div class="avail-matrix-header">
+              <div class="avail-matrix-title-group">
+                <h3 style="margin: 0;">📊 人力表總覽</h3>
+                <span id="avail-matrix-subtitle" class="matrix-subtitle"></span>
+              </div>
+              <div class="avail-matrix-legend">
+                <span><span class="cell-badge cell-yes">✅</span> 準時出席</span>
+                <span><span class="cell-badge cell-late">19:30</span> 延後到達時間</span>
+                <span class="legend-blank-note">空白：本日不克出席／未填</span>
+              </div>
             </div>
-
-            <div id="admin-override-wrap" class="admin-only hidden" style="margin-bottom: 10px;">
-              <label class="field-label" for="admin-override-user">
-                管理者專用：輸入欲修改成員姓名 (一般成員留空即可)
-              </label>
-              <input id="admin-override-user" type="text" placeholder="管理者登入時可輸入成員姓名" />
+            <div class="table-wrap avail-matrix-wrap">
+              <table class="avail-matrix-table">
+                <thead id="avail-summary-head">
+                  <tr>
+                    <th class="sticky-col corner-cell">成員 \ 日期</th>
+                  </tr>
+                </thead>
+                <tbody id="avail-summary-body"></tbody>
+                <tfoot id="avail-summary-foot"></tfoot>
+              </table>
             </div>
-
-            <div style="margin-bottom: 12px;">
-              <label class="field-label">每日出席狀態（週一～週日，免勾日期，直接點選狀態）</label>
-              <div id="avail-schedule-list" class="avail-schedule-list"></div>
-            </div>
-
-            <div style="margin-bottom: 12px;">
-              <label class="field-label" for="avail-note">備註 (選填)</label>
-              <input id="avail-note" type="text" placeholder="例如：需提前離開或其他補充事項" />
-            </div>
-
-            <div class="row">
-              <button id="btn-draft-avail" class="col">💾 暫存調查進度</button>
-              <button id="btn-submit-avail" class="btn-primary col">📤 送出並更新人力表</button>
-            </div>
-            <div id="avail-status" class="status-msg"></div>
           </div>
 
           <!-- 成員明細表 -->
@@ -400,6 +391,38 @@ Astro.response.headers.set('Expires', '0');
               </table>
             </div>
           </div>
+        </div>
+
+        <!-- 分頁二：填寫調查表（線上人力調查表單） -->
+        <div id="manpower-form-panel" class="hidden">
+          <h3 style="margin-top: 0;">📝 線上人力調查表</h3>
+          <div class="row" style="margin-bottom: 10px;">
+            <button id="btn-load-my-avail" class="btn-sm" type="button">✏️ 載入我的紀錄修改</button>
+            <button id="btn-admin-load-avail" class="btn-sm admin-only hidden" type="button">🔍 管理者載入成員</button>
+          </div>
+
+          <div id="admin-override-wrap" class="admin-only hidden" style="margin-bottom: 10px;">
+            <label class="field-label" for="admin-override-user">
+              管理者專用：輸入欲修改成員姓名 (一般成員留空即可)
+            </label>
+            <input id="admin-override-user" type="text" placeholder="管理者登入時可輸入成員姓名" />
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label class="field-label">每日出席狀態（週一～週日，免勾日期，直接點選狀態）</label>
+            <div id="avail-schedule-list" class="avail-schedule-list"></div>
+          </div>
+
+          <div style="margin-bottom: 12px;">
+            <label class="field-label" for="avail-note">備註 (選填)</label>
+            <input id="avail-note" type="text" placeholder="例如：需提前離開或其他補充事項" />
+          </div>
+
+          <div class="row">
+            <button id="btn-draft-avail" class="col" type="button">💾 暫存調查進度</button>
+            <button id="btn-submit-avail" class="btn-primary col" type="button">📤 送出並更新人力表</button>
+          </div>
+          <div id="avail-status" class="status-msg"></div>
         </div>
       </div>
     </div>
@@ -600,6 +623,7 @@ Astro.response.headers.set('Expires', '0');
       projects: [] as Project[],
       selectedProjectId: '',
       projView: 'list' as 'list' | 'detail' | 'form',
+      manpowerTab: 'overview' as 'overview' | 'form',
       catFilter: '全部',
       distWeekType: '當週人力',
       weekType: '當週人力',
@@ -1317,8 +1341,11 @@ Astro.response.headers.set('Expires', '0');
       if (isProj) {
         setProjectView('list');
       }
-      if (isMan && state.user) {
-        loadAvailabilityView(false);
+      if (isMan) {
+        setManpowerTab('overview');
+        if (state.user) {
+          loadAvailabilityView(false);
+        }
       }
       if (isChat && state.user) {
         openTeamChat();
@@ -1748,6 +1775,22 @@ Astro.response.headers.set('Expires', '0');
     });
 
     // Manpower & Availability handlers
+    function setManpowerTab(tab: 'overview' | 'form') {
+      state.manpowerTab = tab;
+      const isOverview = tab === 'overview';
+      $('manpower-overview-panel').classList.toggle('hidden', !isOverview);
+      $('manpower-form-panel').classList.toggle('hidden', isOverview);
+      const btnOver = $('btn-manpower-overview');
+      const btnForm = $('btn-manpower-form');
+      btnOver.classList.toggle('active', isOverview);
+      btnOver.setAttribute('aria-selected', String(isOverview));
+      btnForm.classList.toggle('active', !isOverview);
+      btnForm.setAttribute('aria-selected', String(!isOverview));
+    }
+
+    $('btn-manpower-overview').addEventListener('click', () => setManpowerTab('overview'));
+    $('btn-manpower-form').addEventListener('click', () => setManpowerTab('form'));
+
     async function loadAvailabilityView(loadMyRecord = true) {
       const res = await api<any>(
         `/api/availability?weekType=${encodeURIComponent(state.weekType)}`
