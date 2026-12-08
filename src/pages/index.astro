@@ -52,27 +52,7 @@ Astro.response.headers.set('Expires', '0');
       <button id="btn-logout" class="btn-sm">🚪 切換帳號</button>
     </div>
 
-    <!-- 1. 當月代辦事項公告欄 -->
-    <details class="accordion" open>
-      <summary>📅 當月代辦事項公告欄</summary>
-      <div class="accordion-body">
-        <div class="row-stretch">
-          <div class="col-2">
-            <textarea
-              id="todo-box"
-              class="todo-textarea"
-              placeholder="請在此輸入當月代辦事項公告..."
-            ></textarea>
-          </div>
-          <div class="col" style="display: flex; flex-direction: column; justify-content: center; gap: 6px;">
-            <button id="btn-save-todo" class="btn-primary">💾 儲存並同步代辦事項</button>
-            <div id="todo-status" class="status-msg"></div>
-          </div>
-        </div>
-      </div>
-    </details>
-
-    <!-- 2. 主導覽切換按鈕 -->
+    <!-- 1. 主導覽切換按鈕 -->
     <div class="main-nav-row">
       <button id="btn-nav-projects" class="main-nav-btn active">
         <span class="nav-label-desktop">📋 專案 / 企劃 / 比賽 / 商演</span>
@@ -95,6 +75,26 @@ Astro.response.headers.set('Expires', '0');
 
     <!-- 【主頁面一】專案 / 企劃 -->
     <div id="section-projects">
+      <!-- 當月代辦事項公告欄（僅於專案頁面置頂顯示） -->
+      <details class="accordion" open>
+        <summary>📅 當月代辦事項公告欄</summary>
+        <div class="accordion-body">
+          <div class="row-stretch">
+            <div class="col-2">
+              <textarea
+                id="todo-box"
+                class="todo-textarea"
+                placeholder="請在此輸入當月代辦事項公告..."
+              ></textarea>
+            </div>
+            <div class="col" style="display: flex; flex-direction: column; justify-content: center; gap: 6px;">
+              <button id="btn-save-todo" class="btn-primary">💾 儲存並同步代辦事項</button>
+              <div id="todo-status" class="status-msg"></div>
+            </div>
+          </div>
+        </div>
+      </details>
+
       <!-- 視圖 A：專案列表總覽頁 -->
       <div id="proj-list-view" class="card">
         <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
@@ -153,12 +153,12 @@ Astro.response.headers.set('Expires', '0');
                 <label class="field-label">比對週期 (台灣時間)</label>
                 <div class="pill-group">
                   <label class="pill-item">
-                    <input type="radio" name="dist-week" value="下週調查表" checked />
-                    <span>下週調查表</span>
+                    <input type="radio" name="dist-week" value="當週人力" checked />
+                    <span>當週人力</span>
                   </label>
                   <label class="pill-item">
-                    <input type="radio" name="dist-week" value="當週人力" />
-                    <span>當週人力</span>
+                    <input type="radio" name="dist-week" value="下週調查表" />
+                    <span>下週調查表</span>
                   </label>
                 </div>
               </div>
@@ -282,12 +282,12 @@ Astro.response.headers.set('Expires', '0');
             <label class="field-label">選擇週期 (切換自動載入您該週紀錄)</label>
             <div class="pill-group">
               <label class="pill-item">
-                <input type="radio" name="week-selector" value="下週調查表" checked />
-                <span>下週調查表</span>
+                <input type="radio" name="week-selector" value="當週人力" checked />
+                <span>當週人力</span>
               </label>
               <label class="pill-item">
-                <input type="radio" name="week-selector" value="當週人力" />
-                <span>當週人力</span>
+                <input type="radio" name="week-selector" value="下週調查表" />
+                <span>下週調查表</span>
               </label>
             </div>
           </div>
@@ -557,8 +557,8 @@ Astro.response.headers.set('Expires', '0');
       projects: [] as Project[],
       selectedProjectId: '',
       catFilter: '全部',
-      distWeekType: '下週調查表',
-      weekType: '下週調查表',
+      distWeekType: '當週人力',
+      weekType: '當週人力',
       activeSection: 'projects' as 'projects' | 'manpower' | 'chat' | 'account',
       syncTimer: null as number | null,
       chatMessages: [] as ChatMessage[],

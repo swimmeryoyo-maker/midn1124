@@ -254,8 +254,8 @@ app.use('/*', async (c, next) => {
 app.get('/bootstrap', async (c) => {
   const user = c.get('user');
   const category = c.req.query('category') || '全部';
-  const weekType = c.req.query('weekType') || '下週調查表';
-  const distWeekType = c.req.query('distWeekType') || '下週調查表';
+  const weekType = c.req.query('weekType') || '當週人力';
+  const distWeekType = c.req.query('distWeekType') || '當週人力';
   const selectedProjectId = c.req.query('projectId') || '';
 
   const [members, todosRow, projects, availData, draftRows, chatUnreadTotal, profiles] =
@@ -569,21 +569,21 @@ app.delete('/projects/:id', async (c) => {
 
 app.get('/projects/:id/distribution', async (c) => {
   const id = c.req.param('id');
-  const weekType = c.req.query('weekType') || '下週調查表';
+  const weekType = c.req.query('weekType') || '當週人力';
   const distribution = await getSegmentDistribution(c.env.DB, id, weekType);
   return c.json({ ok: true, distribution });
 });
 
 // Availability
 app.get('/availability', async (c) => {
-  const weekType = c.req.query('weekType') || '下週調查表';
+  const weekType = c.req.query('weekType') || '當週人力';
   const data = await getAvailabilityForWeek(c.env.DB, weekType);
   return c.json({ ok: true, ...data, time: getTimeMeta() });
 });
 
 app.get('/availability/user', async (c) => {
   const user = c.get('user');
-  const weekType = c.req.query('weekType') || '下週調查表';
+  const weekType = c.req.query('weekType') || '當週人力';
   const overrideUser = (c.req.query('targetUser') || '').trim();
 
   if (overrideUser && user.role !== 'admin') {
@@ -646,7 +646,7 @@ app.put('/availability', async (c) => {
   }
 
   const targetUser = overrideUser && user.role === 'admin' ? overrideUser : user.username;
-  const weekType = body.weekType || '下週調查表';
+  const weekType = body.weekType || '當週人力';
   const offset = getWeekOffset(weekType);
   const weekDates = getWeekDates(offset);
   const weekKey = getWeekKey(offset);

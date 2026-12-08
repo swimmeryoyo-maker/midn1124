@@ -65,5 +65,5 @@ export function getWeekKey(offsetWeeks = 0, now = new Date()): string {
 }
 
 export function getWeekOffset(weekType?: string | null): number {
-  return weekType === 'current' || weekType === '當週人力' ? 0 : 1;
+  return weekType === 'next' || weekType === '下週調查表' ? 1 : 0;
 }
