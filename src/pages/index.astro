@@ -313,7 +313,7 @@ Astro.response.headers.set('Expires', '0');
             <span class="home-nav-icon">📊</span>
             <span class="home-nav-content">
               <span class="home-nav-title">人力一覽表</span>
-              <span class="home-nav-desc">查看當週人力總覽與成員備註一覽</span>
+              <span class="home-nav-desc">查看當週人力與下週人力預覽、成員備註</span>
             </span>
             <span class="home-nav-arrow">→</span>
           </button>
@@ -334,6 +334,20 @@ Astro.response.headers.set('Expires', '0');
         <div class="proj-detail-topbar">
           <button id="btn-manpower-overview-back" class="btn-sm" type="button">⬅️ 返回</button>
           <button id="btn-refresh-overview" class="btn-sm" type="button">🔄 同步最新人力表</button>
+        </div>
+
+        <div style="margin-bottom: 14px;">
+          <label class="field-label">檢視週期</label>
+          <div class="pill-group">
+            <label class="pill-item">
+              <input type="radio" name="overview-week-selector" value="當週人力" checked />
+              <span>當週人力</span>
+            </label>
+            <label class="pill-item">
+              <input type="radio" name="overview-week-selector" value="下週調查表" />
+              <span>下週人力預覽</span>
+            </label>
+          </div>
         </div>
 
         <!-- 公布人力總表（最左側縱軸：已註冊成員 / 最上方橫軸：調查日期） -->
@@ -631,6 +645,7 @@ Astro.response.headers.set('Expires', '0');
       manpowerView: 'menu' as 'menu' | 'overview' | 'form',
       catFilter: '全部',
       distWeekType: '當週人力',
+      overviewWeekType: '當週人力',
       weekType: '當週人力',
       activeSection: 'home' as 'home' | 'notice' | 'projects' | 'manpower' | 'chat' | 'account',
       syncTimer: null as number | null,
@@ -1077,7 +1092,10 @@ Astro.response.headers.set('Expires', '0');
       }
 
       const weekDates = avail.weekDates || [];
-      const weekLabel = avail.weekLabel || state.weekType;
+      const weekLabel =
+        state.overviewWeekType === '下週調查表'
+          ? '下週人力預覽'
+          : avail.weekLabel || '當週人力';
       const subtitleEl = $('avail-matrix-subtitle');
       if (weekDates.length >= 2) {
         subtitleEl.textContent = `${weekLabel}（${weekDates[0].slice(5)} ～ ${weekDates[weekDates.length - 1].slice(5)}）`;
@@ -1345,7 +1363,7 @@ Astro.response.headers.set('Expires', '0');
     async function loadBootstrap(initial = false) {
       const params = new URLSearchParams({
         category: state.catFilter,
-        weekType: '當週人力',
+        weekType: state.overviewWeekType,
         distWeekType: state.distWeekType,
         projectId: state.selectedProjectId,
       });
@@ -1778,7 +1796,9 @@ Astro.response.headers.set('Expires', '0');
     }
 
     async function loadOverviewAvailability() {
-      const res = await api<any>(`/api/availability?weekType=${encodeURIComponent('當週人力')}`);
+      const res = await api<any>(
+        `/api/availability?weekType=${encodeURIComponent(state.overviewWeekType)}`
+      );
       if (!res.ok) return;
       renderWeekBanner(res.time);
       renderAvailabilityTables(res);
@@ -1813,6 +1833,15 @@ Astro.response.headers.set('Expires', '0');
 
     $('btn-manpower-overview-back').addEventListener('click', () => setManpowerView('menu'));
     $('btn-manpower-form-back').addEventListener('click', () => setManpowerView('menu'));
+
+    document
+      .querySelectorAll<HTMLInputElement>('input[name="overview-week-selector"]')
+      .forEach((el) => {
+        el.addEventListener('change', () => {
+          state.overviewWeekType = el.value;
+          loadOverviewAvailability();
+        });
+      });
 
     document.querySelectorAll<HTMLInputElement>('input[name="week-selector"]').forEach((el) => {
       el.addEventListener('change', () => {
