@@ -734,6 +734,48 @@ textarea.notice-page-textarea {
   color: var(--text-strong);
 }
 
+.proj-detail-segments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.proj-segments-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.seg-editor-card {
+  padding: 12px;
+  border-radius: 12px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-block);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.seg-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.seg-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.seg-remove-btn {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
 .proj-segment-card {
   padding: 12px;
   border-radius: 11px;
@@ -1949,7 +1991,8 @@ td.wrap-cell {
     gap: 11px;
   }
   .proj-btn-grid,
-  .proj-detail-meta-grid {
+  .proj-detail-meta-grid,
+  .proj-segments-editor {
     grid-template-columns: 1fr;
   }
   .proj-filter-wrap {

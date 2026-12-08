@@ -189,8 +189,8 @@ Astro.response.headers.set('Expires', '0');
 
         <!-- 各段落專屬人員 -->
         <div class="proj-detail-section">
-          <h4 class="proj-detail-section-title">🎶 各段落專屬人員 (A melo / B melo / C melo / Last)</h4>
-          <div id="proj-detail-segments" class="grid-4"></div>
+          <h4 class="proj-detail-section-title">🎶 各段落專屬人員</h4>
+          <div id="proj-detail-segments" class="proj-detail-segments-grid"></div>
         </div>
 
         <!-- 各分段人力到齊狀態一覽 -->
@@ -215,13 +215,9 @@ Astro.response.headers.set('Expires', '0');
           </div>
           <div class="table-wrap">
             <table>
-              <thead>
+              <thead id="dist-table-head">
                 <tr>
                   <th>日期 (星期)</th>
-                  <th>A melo</th>
-                  <th>B melo</th>
-                  <th>C melo</th>
-                  <th>Last</th>
                 </tr>
               </thead>
               <tbody id="dist-table-body"></tbody>
@@ -291,25 +287,11 @@ Astro.response.headers.set('Expires', '0');
           </div>
         </div>
 
-        <h4 style="margin: 8px 0;">🎶 各段落專屬人員設定 (點選已註冊成員，系統將自動列出並聯動綠/灰到齊判定)</h4>
-        <div class="grid-4" style="margin-bottom: 14px;">
-          <div>
-            <label class="field-label">A melo 人員 (複選)</label>
-            <div id="p-a-group" class="pill-group"></div>
-          </div>
-          <div>
-            <label class="field-label">B melo 人員 (複選)</label>
-            <div id="p-b-group" class="pill-group"></div>
-          </div>
-          <div>
-            <label class="field-label">C melo 人員 (複選)</label>
-            <div id="p-c-group" class="pill-group"></div>
-          </div>
-          <div>
-            <label class="field-label">Last 人員 (複選)</label>
-            <div id="p-last-group" class="pill-group"></div>
-          </div>
+        <div class="row" style="justify-content: space-between; margin: 8px 0 10px 0;">
+          <h4 style="margin: 0;">🎶 各段落名稱與專屬人員設定（自行填寫段落名稱並勾選成員，自動連動到齊判定）</h4>
+          <button id="btn-add-segment" class="btn-sm" type="button">➕ 新增段落</button>
         </div>
+        <div id="p-segments-editor" class="proj-segments-editor" style="margin-bottom: 14px;"></div>
 
         <div class="row">
           <button id="btn-draft-proj" class="col">💾 暫存填寫進度</button>
@@ -563,6 +545,19 @@ Astro.response.headers.set('Expires', '0');
   </section>
 
   <script>
+    interface ProjectSegment {
+      name: string;
+      members: string[];
+    }
+
+    interface SegmentDistribution {
+      segmentNames: string[];
+      rows: Array<{
+        date: string;
+        statuses: string[];
+      }>;
+    }
+
     interface Project {
       id: string;
       category: string;
@@ -573,6 +568,7 @@ Astro.response.headers.set('Expires', '0');
       members: string[];
       shoot_date: string;
       stick_info: string;
+      segments: ProjectSegment[];
       a_melo: string[];
       b_melo: string[];
       c_melo: string[];
@@ -600,6 +596,7 @@ Astro.response.headers.set('Expires', '0');
     const state = {
       user: null as User | null,
       members: [] as string[],
+      formMemberOpts: [] as string[],
       projects: [] as Project[],
       selectedProjectId: '',
       projView: 'list' as 'list' | 'detail' | 'form',
@@ -767,25 +764,33 @@ Astro.response.headers.set('Expires', '0');
         </div>
       `;
 
-      const segments: Array<{ label: string; members: string[] }> = [
-        { label: 'A melo', members: proj.a_melo || [] },
-        { label: 'B melo', members: proj.b_melo || [] },
-        { label: 'C melo', members: proj.c_melo || [] },
-        { label: 'Last', members: proj.last || [] },
-      ];
+      const segments: ProjectSegment[] =
+        Array.isArray(proj.segments)
+          ? proj.segments
+          : [
+              { name: 'A melo', members: proj.a_melo || [] },
+              { name: 'B melo', members: proj.b_melo || [] },
+              { name: 'C melo', members: proj.c_melo || [] },
+              { name: 'Last', members: proj.last || [] },
+            ];
 
-      $('proj-detail-segments').innerHTML = segments
-        .map(
-          (seg) => `
+      if (segments.length === 0) {
+        $('proj-detail-segments').innerHTML =
+          '<div class="proj-empty-box">尚未設定任何段落</div>';
+      } else {
+        $('proj-detail-segments').innerHTML = segments
+          .map(
+            (seg, idx) => `
           <div class="proj-segment-card">
             <div class="proj-segment-head">
-              <span class="proj-segment-name">${escapeHtml(seg.label)}</span>
+              <span class="proj-segment-name">${escapeHtml(seg.name || `段落 ${idx + 1}`)}</span>
               <span class="proj-segment-count">${seg.members.length} 人</span>
             </div>
             ${renderMemberChips(seg.members)}
           </div>`
-        )
-        .join('');
+          )
+          .join('');
+      }
     }
 
     async function openProjectDetail(projId: string, clearStatus = true) {
@@ -856,22 +861,33 @@ Astro.response.headers.set('Expires', '0');
       }
     }
 
-    function renderDistribution(
-      rows: Array<{ date: string; a_melo: string; b_melo: string; c_melo: string; last: string }>
-    ) {
+    function renderDistribution(dist?: SegmentDistribution | null) {
+      const thead = $('dist-table-head');
       const tbody = $('dist-table-body');
-      if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">請先選擇項目</td></tr>';
+      const segmentNames = dist?.segmentNames || [];
+      const rows = dist?.rows || [];
+
+      thead.innerHTML = `<tr>
+        <th>日期 (星期)</th>
+        ${segmentNames.map((name) => `<th>${escapeHtml(name)}</th>`).join('')}
+      </tr>`;
+
+      if (!segmentNames.length) {
+        tbody.innerHTML =
+          '<tr><td style="text-align:center;color:var(--text-muted);">此專案尚未設定任何段落</td></tr>';
         return;
       }
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="${segmentNames.length + 1}" style="text-align:center;color:var(--text-muted);">尚無人力資料</td></tr>`;
+        return;
+      }
+
       tbody.innerHTML = rows
         .map(
           (r) => `<tr>
             <td>${escapeHtml(r.date)}</td>
-            <td>${escapeHtml(r.a_melo)}</td>
-            <td>${escapeHtml(r.b_melo)}</td>
-            <td>${escapeHtml(r.c_melo)}</td>
-            <td>${escapeHtml(r.last)}</td>
+            ${r.statuses.map((st) => `<td>${escapeHtml(st)}</td>`).join('')}
           </tr>`
         )
         .join('');
@@ -1120,11 +1136,87 @@ Astro.response.headers.set('Expires', '0');
         .join('');
     }
 
+    function appendSegmentEditorCard(
+      opts: string[],
+      seg: ProjectSegment = { name: '', members: [] },
+      focusName = false
+    ) {
+      const container = $('p-segments-editor');
+      container.querySelector('.seg-empty-hint')?.remove();
+
+      const idx = container.querySelectorAll('.seg-editor-card').length + 1;
+      const selectedSet = new Set(seg.members || []);
+      const card = document.createElement('div');
+      card.className = 'seg-editor-card';
+      card.innerHTML = `
+        <div class="seg-editor-head">
+          <input
+            type="text"
+            class="seg-name-input"
+            value="${escapeHtml(seg.name || '')}"
+            placeholder="段落 ${idx} 名稱（例如：開場、副歌、間奏）"
+            maxlength="40"
+          />
+          <button type="button" class="btn-sm btn-danger seg-remove-btn" title="刪除此段落">✕</button>
+        </div>
+        <div class="pill-group seg-members-group">
+          ${opts
+            .map(
+              (opt) => `
+            <label class="pill-item">
+              <input type="checkbox" value="${escapeHtml(opt)}" ${selectedSet.has(opt) ? 'checked' : ''} />
+              <span>${escapeHtml(opt)}</span>
+            </label>`
+            )
+            .join('')}
+        </div>
+      `;
+
+      card.querySelector<HTMLButtonElement>('.seg-remove-btn')?.addEventListener('click', () => {
+        card.remove();
+        if (!container.querySelector('.seg-editor-card')) {
+          container.innerHTML =
+            '<div class="proj-empty-box seg-empty-hint">尚未設定段落，請點擊右上角「➕ 新增段落」新增。</div>';
+        }
+      });
+
+      container.appendChild(card);
+      if (focusName) {
+        card.querySelector<HTMLInputElement>('.seg-name-input')?.focus();
+      }
+    }
+
+    function renderSegmentsEditor(opts: string[], segments: ProjectSegment[]) {
+      const container = $('p-segments-editor');
+      container.innerHTML = '';
+      if (!segments.length) {
+        container.innerHTML =
+          '<div class="proj-empty-box seg-empty-hint">尚未設定段落，請點擊右上角「➕ 新增段落」新增。</div>';
+        return;
+      }
+      for (const seg of segments) {
+        appendSegmentEditorCard(opts, seg, false);
+      }
+    }
+
+    function collectSegmentEntries(): ProjectSegment[] {
+      const container = $('p-segments-editor');
+      const cards = Array.from(container.querySelectorAll<HTMLDivElement>('.seg-editor-card'));
+      return cards.map((card) => {
+        const name = (card.querySelector<HTMLInputElement>('.seg-name-input')?.value || '').trim();
+        const members = Array.from(
+          card.querySelectorAll<HTMLInputElement>('.seg-members-group input[type="checkbox"]:checked')
+        ).map((el) => el.value);
+        return { name, members };
+      });
+    }
+
     function applyProjectForm(
       opts: string[],
       data: Partial<Project> & { edit_id?: string } = {},
       titleText = '➕ 新增專案 / 企劃'
     ) {
+      state.formMemberOpts = opts;
       $('form-page-title').textContent = titleText;
       $<HTMLInputElement>('edit-proj-id').value = data.edit_id ?? data.id ?? '';
       $<HTMLSelectElement>('p-cat').value = data.category || '企劃';
@@ -1142,10 +1234,26 @@ Astro.response.headers.set('Expires', '0');
 
       renderLeaderSelects(opts, defaultMain, data.sub_leader || '（無）');
       renderCheckboxPills('p-members-group', opts, data.members || []);
-      renderCheckboxPills('p-a-group', opts, data.a_melo || []);
-      renderCheckboxPills('p-b-group', opts, data.b_melo || []);
-      renderCheckboxPills('p-c-group', opts, data.c_melo || []);
-      renderCheckboxPills('p-last-group', opts, data.last || []);
+
+      let initialSegments: ProjectSegment[];
+      if (Array.isArray(data.segments)) {
+        initialSegments = data.segments;
+      } else if (data.a_melo || data.b_melo || data.c_melo || data.last) {
+        initialSegments = [
+          { name: 'A melo', members: data.a_melo || [] },
+          { name: 'B melo', members: data.b_melo || [] },
+          { name: 'C melo', members: data.c_melo || [] },
+          { name: 'Last', members: data.last || [] },
+        ];
+      } else {
+        initialSegments = [
+          { name: '', members: [] },
+          { name: '', members: [] },
+          { name: '', members: [] },
+          { name: '', members: [] },
+        ];
+      }
+      renderSegmentsEditor(opts, initialSegments);
     }
 
     function updateChatUnreadBadge(total: number) {
@@ -1265,7 +1373,7 @@ Astro.response.headers.set('Expires', '0');
 
       renderWeekBanner(res.time);
       renderProjectsTable(res.projects);
-      renderDistribution(res.distribution || []);
+      renderDistribution(res.distribution || { segmentNames: [], rows: [] });
       renderAvailabilityTables(res.availability);
       updateChatUnreadBadge(Number(res.chatUnreadTotal || 0));
 
@@ -1494,10 +1602,10 @@ Astro.response.headers.set('Expires', '0');
 
     async function refreshDistribution() {
       if (!state.selectedProjectId) {
-        renderDistribution([]);
+        renderDistribution({ segmentNames: [], rows: [] });
         return;
       }
-      const res = await api<{ distribution: any[] }>(
+      const res = await api<{ distribution: SegmentDistribution }>(
         `/api/projects/${encodeURIComponent(state.selectedProjectId)}/distribution?weekType=${encodeURIComponent(state.distWeekType)}`
       );
       if (res.ok) renderDistribution(res.distribution);
@@ -1542,14 +1650,20 @@ Astro.response.headers.set('Expires', '0');
       $('proj-form-status').textContent = '🆕 已清空表單，請從已註冊成員名單選擇人員。';
     });
 
+    $('btn-add-segment').addEventListener('click', () => {
+      const opts = state.formMemberOpts.length ? state.formMemberOpts : state.members;
+      appendSegmentEditorCard(opts, { name: '', members: [] }, true);
+    });
+
     $('btn-load-edit').addEventListener('click', () => {
       const proj = state.projects.find((p) => p.id === state.selectedProjectId);
       if (!proj) {
         showToast('請先選擇一個項目！', true);
         return;
       }
+      const segMembers = (proj.segments || []).flatMap((s) => s.members || []);
       const extraOpts = Array.from(
-        new Set([...state.members, proj.main_leader, ...proj.members].filter(Boolean))
+        new Set([...state.members, proj.main_leader, ...proj.members, ...segMembers].filter(Boolean))
       );
       applyProjectForm(extraOpts, proj, `✏️ 編輯專案：${proj.title} (${proj.id})`);
       setProjectView('form');
@@ -1577,6 +1691,7 @@ Astro.response.headers.set('Expires', '0');
     });
 
     function collectProjectPayload() {
+      const segments = collectSegmentEntries();
       return {
         edit_id: $<HTMLInputElement>('edit-proj-id').value.trim(),
         category: $<HTMLSelectElement>('p-cat').value,
@@ -1587,10 +1702,7 @@ Astro.response.headers.set('Expires', '0');
         members: getCheckedValues('p-members-group'),
         shoot_date: $<HTMLInputElement>('p-date').value.trim(),
         stick_info: $<HTMLInputElement>('p-stick').value.trim(),
-        a_melo: getCheckedValues('p-a-group'),
-        b_melo: getCheckedValues('p-b-group'),
-        c_melo: getCheckedValues('p-c-group'),
-        last: getCheckedValues('p-last-group'),
+        segments,
       };
     }
 

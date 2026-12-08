@@ -1,5 +1,12 @@
 import { getWeekDates, getWeekKey, getWeekOffset } from './time';
 
+export interface ProjectSegment {
+  name: string;
+  members: string[];
+}
+
+export const DEFAULT_SEGMENT_NAMES = ['A melo', 'B melo', 'C melo', 'Last'] as const;
+
 export interface ProjectRecord {
   id: string;
   category: string;
@@ -10,6 +17,7 @@ export interface ProjectRecord {
   members: string[];
   shoot_date: string;
   stick_info: string;
+  segments: ProjectSegment[];
   a_melo: string[];
   b_melo: string[];
   c_melo: string[];
@@ -51,6 +59,7 @@ interface RawProjectRow {
   b_melo: string;
   c_melo: string;
   last_melo: string;
+  segments?: string | null;
   pinned: number;
   sort_order: number;
 }
@@ -62,6 +71,95 @@ interface RawAvailabilityRow {
   absent: number;
   note: string;
   updated_at: string;
+}
+
+let projectSegmentsSchemaPromise: Promise<void> | null = null;
+
+/**
+ * Ensures `projects.segments` exists in D1 even if migration 0004 has not been
+ * manually applied to remote D1 yet.
+ */
+export function ensureProjectSegmentsSchema(db: D1Database): Promise<void> {
+  if (!projectSegmentsSchemaPromise) {
+    projectSegmentsSchemaPromise = db
+      .prepare('PRAGMA table_info(projects)')
+      .all<{ name: string }>()
+      .then(async ({ results }) => {
+        const hasSegments = results.some((col) => col.name === 'segments');
+        if (!hasSegments) {
+          try {
+            await db
+              .prepare("ALTER TABLE projects ADD COLUMN segments TEXT NOT NULL DEFAULT ''")
+              .run();
+          } catch (err) {
+            if (!String(err).toLowerCase().includes('duplicate column')) {
+              throw err;
+            }
+          }
+        }
+      })
+      .catch((err) => {
+        projectSegmentsSchemaPromise = null;
+        throw err;
+      });
+  }
+  return projectSegmentsSchemaPromise;
+}
+
+function cleanStringArray(val: unknown): string[] {
+  if (Array.isArray(val)) {
+    return Array.from(new Set(val.map((x) => String(x).trim()).filter(Boolean)));
+  }
+  if (typeof val === 'string') {
+    return Array.from(
+      new Set(
+        val
+          .replace(/、/g, ',')
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      )
+    );
+  }
+  return [];
+}
+
+export function parseSegmentsInput(
+  rawSegments: unknown,
+  fallbackLegacy?: {
+    a_melo?: unknown;
+    b_melo?: unknown;
+    c_melo?: unknown;
+    last?: unknown;
+  }
+): ProjectSegment[] {
+  if (Array.isArray(rawSegments)) {
+    const cleaned: ProjectSegment[] = [];
+    for (let i = 0; i < rawSegments.length; i++) {
+      const item = rawSegments[i];
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as { name?: unknown; members?: unknown };
+      const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 40) : '';
+      const members = cleanStringArray(obj.members);
+      if (!name && members.length === 0) continue;
+      cleaned.push({
+        name: name || `段落 ${cleaned.length + 1}`,
+        members,
+      });
+    }
+    return cleaned;
+  }
+
+  if (fallbackLegacy) {
+    return [
+      { name: DEFAULT_SEGMENT_NAMES[0], members: cleanStringArray(fallbackLegacy.a_melo) },
+      { name: DEFAULT_SEGMENT_NAMES[1], members: cleanStringArray(fallbackLegacy.b_melo) },
+      { name: DEFAULT_SEGMENT_NAMES[2], members: cleanStringArray(fallbackLegacy.c_melo) },
+      { name: DEFAULT_SEGMENT_NAMES[3], members: cleanStringArray(fallbackLegacy.last) },
+    ];
+  }
+
+  return [];
 }
 
 export function parseJsonArray(raw: string | null | undefined): string[] {
@@ -77,6 +175,32 @@ export function parseJsonArray(raw: string | null | undefined): string[] {
 }
 
 export function mapProjectRow(row: RawProjectRow): ProjectRecord {
+  const legacyA = parseJsonArray(row.a_melo);
+  const legacyB = parseJsonArray(row.b_melo);
+  const legacyC = parseJsonArray(row.c_melo);
+  const legacyLast = parseJsonArray(row.last_melo);
+
+  let segments: ProjectSegment[] | null = null;
+  if (row.segments && row.segments.trim()) {
+    try {
+      const parsed = JSON.parse(row.segments);
+      if (Array.isArray(parsed)) {
+        segments = parseSegmentsInput(parsed);
+      }
+    } catch {
+      // fall back to legacy columns below
+    }
+  }
+
+  if (segments === null) {
+    segments = [
+      { name: DEFAULT_SEGMENT_NAMES[0], members: legacyA },
+      { name: DEFAULT_SEGMENT_NAMES[1], members: legacyB },
+      { name: DEFAULT_SEGMENT_NAMES[2], members: legacyC },
+      { name: DEFAULT_SEGMENT_NAMES[3], members: legacyLast },
+    ];
+  }
+
   return {
     id: row.id,
     category: row.category,
@@ -87,10 +211,11 @@ export function mapProjectRow(row: RawProjectRow): ProjectRecord {
     members: parseJsonArray(row.members),
     shoot_date: row.shoot_date || '',
     stick_info: row.stick_info || '',
-    a_melo: parseJsonArray(row.a_melo),
-    b_melo: parseJsonArray(row.b_melo),
-    c_melo: parseJsonArray(row.c_melo),
-    last: parseJsonArray(row.last_melo),
+    segments,
+    a_melo: segments[0]?.members || [],
+    b_melo: segments[1]?.members || [],
+    c_melo: segments[2]?.members || [],
+    last: segments[3]?.members || [],
     pinned: Boolean(row.pinned),
     sort_order: row.sort_order,
   };
@@ -179,6 +304,7 @@ export async function getMemberList(db: D1Database): Promise<string[]> {
 }
 
 export async function getProjects(db: D1Database, category?: string): Promise<ProjectRecord[]> {
+  await ensureProjectSegmentsSchema(db);
   const hasFilter = category && category !== '全部';
   const stmt = hasFilter
     ? db
@@ -311,31 +437,44 @@ function evalSegmentStatus(required: string[], availableSet: Set<string>): strin
   return `⚪ 缺: ${missing.join(', ')}`;
 }
 
+export interface SegmentDistributionResult {
+  segmentNames: string[];
+  rows: Array<{
+    date: string;
+    statuses: string[];
+  }>;
+}
+
 export async function getSegmentDistribution(
   db: D1Database,
   projectId: string,
   weekType: string
-) {
+): Promise<SegmentDistributionResult> {
+  await ensureProjectSegmentsSchema(db);
   const projRow = await db
     .prepare('SELECT * FROM projects WHERE id = ?')
     .bind(projectId)
     .first<RawProjectRow>();
 
-  if (!projRow) return [];
+  if (!projRow) return { segmentNames: [], rows: [] };
 
   const proj = mapProjectRow(projRow);
+  const segmentNames = proj.segments.map((seg, idx) => seg.name || `段落 ${idx + 1}`);
+  if (segmentNames.length === 0) {
+    return { segmentNames: [], rows: [] };
+  }
+
   const { weekDates, records } = await getAvailabilityForWeek(db, weekType);
 
-  return weekDates.map((d) => {
+  const rows = weekDates.map((d) => {
     const availToday = new Set(
       records.filter((r) => !r.absent && r.days.includes(d)).map((r) => r.username)
     );
     return {
       date: d.slice(5),
-      a_melo: evalSegmentStatus(proj.a_melo, availToday),
-      b_melo: evalSegmentStatus(proj.b_melo, availToday),
-      c_melo: evalSegmentStatus(proj.c_melo, availToday),
-      last: evalSegmentStatus(proj.last, availToday),
+      statuses: proj.segments.map((seg) => evalSegmentStatus(seg.members, availToday)),
     };
   });
+
+  return { segmentNames, rows };
 }

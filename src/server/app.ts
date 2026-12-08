@@ -8,11 +8,13 @@ import {
   type SessionPayload,
 } from '../lib/auth';
 import {
+  ensureProjectSegmentsSchema,
   getAvailabilityForWeek,
   getMemberList,
   getProjects,
   getSegmentDistribution,
   parseAvailabilitySchedule,
+  parseSegmentsInput,
   type WeekSchedule,
 } from '../lib/db';
 import { TEAM_LOBBY_ROOM_NAME, type ChatMessageItem } from '../durable-objects/ChatRoom';
@@ -289,7 +291,7 @@ app.get('/bootstrap', async (c) => {
 
   const distribution = targetProjId
     ? await getSegmentDistribution(c.env.DB, targetProjId, distWeekType)
-    : [];
+    : { segmentNames: [], rows: [] };
 
   const mySubmitted = availData.records.find((r) => r.username === user.username);
   const availDraft = drafts.avail_draft as
@@ -379,6 +381,7 @@ app.get('/projects', async (c) => {
 });
 
 app.post('/projects', async (c) => {
+  await ensureProjectSegmentsSchema(c.env.DB);
   const user = c.get('user');
   const body = await c.req.json<{
     category?: string;
@@ -389,6 +392,7 @@ app.post('/projects', async (c) => {
     members?: string[] | string;
     shoot_date?: string;
     stick_info?: string;
+    segments?: Array<{ name?: string; members?: string[] | string }>;
     a_melo?: string[] | string;
     b_melo?: string[] | string;
     c_melo?: string[] | string;
@@ -420,13 +424,19 @@ app.post('/projects', async (c) => {
   const newId = `P${String(maxNum + 1).padStart(3, '0')}`;
   const nowIso = formatTwIso();
   const cleanSub = !body.sub_leader || body.sub_leader === '（無）' ? '' : body.sub_leader.trim();
+  const segments = parseSegmentsInput(body.segments, {
+    a_melo: body.a_melo,
+    b_melo: body.b_melo,
+    c_melo: body.c_melo,
+    last: body.last,
+  });
 
   await c.env.DB.prepare(
     `INSERT INTO projects (
       id, category, title, main_leader, sub_leader, song, members,
-      shoot_date, stick_info, a_melo, b_melo, c_melo, last_melo,
+      shoot_date, stick_info, a_melo, b_melo, c_melo, last_melo, segments,
       pinned, sort_order, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
   )
     .bind(
       newId,
@@ -438,10 +448,11 @@ app.post('/projects', async (c) => {
       JSON.stringify(parseNamesList(body.members)),
       (body.shoot_date || '').trim(),
       (body.stick_info || '').trim(),
-      JSON.stringify(parseNamesList(body.a_melo)),
-      JSON.stringify(parseNamesList(body.b_melo)),
-      JSON.stringify(parseNamesList(body.c_melo)),
-      JSON.stringify(parseNamesList(body.last)),
+      JSON.stringify(segments[0]?.members || []),
+      JSON.stringify(segments[1]?.members || []),
+      JSON.stringify(segments[2]?.members || []),
+      JSON.stringify(segments[3]?.members || []),
+      JSON.stringify(segments),
       maxOrder + 1,
       nowIso,
       nowIso
@@ -462,6 +473,7 @@ app.post('/projects', async (c) => {
 });
 
 app.put('/projects/:id', async (c) => {
+  await ensureProjectSegmentsSchema(c.env.DB);
   const user = c.get('user');
   const id = c.req.param('id');
   const body = await c.req.json<{
@@ -473,6 +485,7 @@ app.put('/projects/:id', async (c) => {
     members?: string[] | string;
     shoot_date?: string;
     stick_info?: string;
+    segments?: Array<{ name?: string; members?: string[] | string }>;
     a_melo?: string[] | string;
     b_melo?: string[] | string;
     c_melo?: string[] | string;
@@ -496,12 +509,18 @@ app.put('/projects/:id', async (c) => {
 
   const cleanSub = !body.sub_leader || body.sub_leader === '（無）' ? '' : body.sub_leader.trim();
   const nowIso = formatTwIso();
+  const segments = parseSegmentsInput(body.segments, {
+    a_melo: body.a_melo,
+    b_melo: body.b_melo,
+    c_melo: body.c_melo,
+    last: body.last,
+  });
 
   await c.env.DB.prepare(
     `UPDATE projects SET
       category = ?, title = ?, main_leader = ?, sub_leader = ?,
       song = ?, members = ?, shoot_date = ?, stick_info = ?,
-      a_melo = ?, b_melo = ?, c_melo = ?, last_melo = ?, updated_at = ?
+      a_melo = ?, b_melo = ?, c_melo = ?, last_melo = ?, segments = ?, updated_at = ?
      WHERE id = ?`
   )
     .bind(
@@ -513,10 +532,11 @@ app.put('/projects/:id', async (c) => {
       JSON.stringify(parseNamesList(body.members)),
       (body.shoot_date || '').trim(),
       (body.stick_info || '').trim(),
-      JSON.stringify(parseNamesList(body.a_melo)),
-      JSON.stringify(parseNamesList(body.b_melo)),
-      JSON.stringify(parseNamesList(body.c_melo)),
-      JSON.stringify(parseNamesList(body.last)),
+      JSON.stringify(segments[0]?.members || []),
+      JSON.stringify(segments[1]?.members || []),
+      JSON.stringify(segments[2]?.members || []),
+      JSON.stringify(segments[3]?.members || []),
+      JSON.stringify(segments),
       nowIso,
       id
     )
