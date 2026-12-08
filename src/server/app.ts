@@ -13,6 +13,7 @@ import {
   getMemberList,
   getProjects,
   getSegmentDistribution,
+  isExcludedFromManpower,
   parseAvailabilitySchedule,
   parseSegmentsInput,
   type WeekSchedule,
@@ -304,7 +305,9 @@ app.get('/bootstrap', async (c) => {
     hasSubmitted: boolean;
   };
 
-  if (mySubmitted) {
+  if (isExcludedFromManpower(user.username)) {
+    myAvailForm = { schedule: {}, note: '', hasSubmitted: false };
+  } else if (mySubmitted) {
     const filtered: WeekSchedule = {};
     for (const d of availData.weekDates) {
       if (mySubmitted.schedule[d]) {
@@ -615,6 +618,18 @@ app.get('/availability/user', async (c) => {
   const weekDates = getWeekDates(offset);
   const weekKey = getWeekKey(offset);
 
+  if (isExcludedFromManpower(targetUser)) {
+    return c.json({
+      ok: true,
+      targetUser,
+      hasSubmitted: false,
+      weekDates,
+      schedule: {},
+      note: '',
+      message: `ℹ️ 管理員帳號「${targetUser}」不列入人力統計；若需代成員修改，請輸入成員姓名後載入。`,
+    });
+  }
+
   const submitted = await c.env.DB.prepare(
     'SELECT days, absent, note FROM availability WHERE week_key = ? AND username = ?'
   )
@@ -666,6 +681,15 @@ app.put('/availability', async (c) => {
   }
 
   const targetUser = overrideUser && user.role === 'admin' ? overrideUser : user.username;
+  if (isExcludedFromManpower(targetUser)) {
+    return c.json(
+      {
+        ok: false,
+        error: `⚠️ 管理員帳號「${targetUser}」不列入人力統計；若要代成員填寫，請於「管理者專用」欄位輸入成員姓名！`,
+      },
+      400
+    );
+  }
   const weekType = body.weekType || '當週人力';
   const offset = getWeekOffset(weekType);
   const weekDates = getWeekDates(offset);

@@ -296,11 +296,17 @@ export function mapAvailabilityRow(row: RawAvailabilityRow): AvailabilityRecord 
   };
 }
 
+export const EXCLUDED_MANPOWER_ACCOUNTS = new Set(['midnight']);
+
+export function isExcludedFromManpower(username: string): boolean {
+  return EXCLUDED_MANPOWER_ACCOUNTS.has(username.trim().toLowerCase());
+}
+
 export async function getMemberList(db: D1Database): Promise<string[]> {
   const { results } = await db
     .prepare('SELECT username FROM users ORDER BY created_at ASC, username ASC')
     .all<{ username: string }>();
-  return results.map((r) => r.username);
+  return results.map((r) => r.username).filter((u) => !isExcludedFromManpower(u));
 }
 
 export async function getProjects(db: D1Database, category?: string): Promise<ProjectRecord[]> {
@@ -350,7 +356,7 @@ export async function getAvailabilityForWeek(
   const weekKey = getWeekKey(offset);
   const weekLabel = offset === 0 ? '當週人力' : '下週調查表';
 
-  const [members, availQuery] = await Promise.all([
+  const [rawMembers, availQuery] = await Promise.all([
     preloadedMembers ? Promise.resolve(preloadedMembers) : getMemberList(db),
     db
       .prepare('SELECT * FROM availability WHERE week_key = ? ORDER BY username ASC')
@@ -358,7 +364,10 @@ export async function getAvailabilityForWeek(
       .all<RawAvailabilityRow>(),
   ]);
 
-  const records = availQuery.results.map(mapAvailabilityRow);
+  const members = rawMembers.filter((u) => !isExcludedFromManpower(u));
+  const records = availQuery.results
+    .map(mapAvailabilityRow)
+    .filter((rec) => !isExcludedFromManpower(rec.username));
   const recordByUser = new Map<string, AvailabilityRecord>();
   for (const rec of records) {
     recordByUser.set(rec.username, rec);
