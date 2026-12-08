@@ -154,98 +154,87 @@ Astro.response.headers.set('Expires', '0');
 
     <!-- 【主頁面一】專案 / 企劃 -->
     <div id="section-projects" class="hidden">
-      <!-- 視圖 A：專案列表總覽頁 -->
+      <!-- 視圖 A：專案按鈕列表頁 -->
       <div id="proj-list-view" class="card">
-        <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
-          <div>
-            <label class="field-label">分類篩選</label>
-            <div class="pill-group" id="cat-filter-group">
-              {['全部', '專案', '企劃', '比賽', '商演', '活動表演'].map((cat, idx) => (
-                <label class="pill-item">
-                  <input type="radio" name="cat-filter" value={cat} checked={idx === 0} />
-                  <span>{cat}</span>
-                </label>
+        <div class="proj-list-toolbar">
+          <div class="proj-filter-wrap">
+            <label class="field-label" for="cat-filter-select">分類篩選</label>
+            <select id="cat-filter-select">
+              {['全部', '專案', '企劃', '比賽', '商演', '活動表演'].map((cat) => (
+                <option value={cat}>{cat}</option>
               ))}
-            </div>
+            </select>
           </div>
-          <button id="btn-go-new-proj" class="btn-primary">➕ 新增專案</button>
+          <button id="btn-go-new-proj" class="btn-primary" type="button">➕ 新增專案</button>
         </div>
 
-        <div class="table-wrap" style="margin-bottom: 12px;">
-          <table>
-            <thead>
-              <tr>
-                <th>編號</th>
-                <th>分類</th>
-                <th>名稱</th>
-                <th>總負責人</th>
-                <th>子負責人</th>
-                <th>使用歌曲</th>
-                <th>參與人員</th>
-                <th>預計拍攝日</th>
-                <th>棒子顏色數量</th>
-              </tr>
-            </thead>
-            <tbody id="project-table-body"></tbody>
-          </table>
-        </div>
-
-        <div class="row" style="margin-bottom: 8px;">
-          <div class="col-2">
-            <label class="field-label" for="proj-selector">選擇要檢視段落或編輯的項目</label>
-            <select id="proj-selector"></select>
-          </div>
-          <div class="col-auto" style="display: flex; gap: 8px; align-self: flex-end; flex-wrap: wrap;">
-            <button id="btn-load-edit">✏️ 編輯選中項</button>
-            <button id="btn-pin">📌 釘選/取消</button>
-            <button id="btn-del" class="btn-danger">🗑️ 刪除</button>
-          </div>
-        </div>
-        <div id="proj-list-status" class="status-msg"></div>
-
-        <!-- 段落出席狀態檢視 -->
-        <details class="accordion" open style="margin-top: 12px; margin-bottom: 0;">
-          <summary>🎶 當週人力分布：各段落 (A melo / B melo / C melo / Last) 到齊狀態 (🟢全到 / ⚪未齊)</summary>
-          <div class="accordion-body">
-            <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
-              <div>
-                <label class="field-label">比對週期 (台灣時間)</label>
-                <div class="pill-group">
-                  <label class="pill-item">
-                    <input type="radio" name="dist-week" value="當週人力" checked />
-                    <span>當週人力</span>
-                  </label>
-                  <label class="pill-item">
-                    <input type="radio" name="dist-week" value="下週調查表" />
-                    <span>下週調查表</span>
-                  </label>
-                </div>
-              </div>
-              <button id="btn-refresh-dist" class="btn-sm">🔄 立即更新狀態</button>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>日期 (星期)</th>
-                    <th>A melo</th>
-                    <th>B melo</th>
-                    <th>C melo</th>
-                    <th>Last</th>
-                  </tr>
-                </thead>
-                <tbody id="dist-table-body"></tbody>
-              </table>
-            </div>
-          </div>
-        </details>
+        <div id="proj-list-status" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+        <div id="project-button-list" class="proj-btn-grid"></div>
       </div>
 
-      <!-- 視圖 B：新增 / 編輯專案頁面 -->
+      <!-- 視圖 B：單一專案完整資訊頁（含所有基本資料、A/B/C/Last 人員與分段人力一覽） -->
+      <div id="proj-detail-view" class="card hidden">
+        <div class="proj-detail-topbar">
+          <button id="btn-detail-back" class="btn-sm" type="button">⬅️ 返回專案列表</button>
+          <div class="proj-detail-actions">
+            <button id="btn-load-edit" class="btn-sm" type="button">✏️ 編輯專案</button>
+            <button id="btn-pin" class="btn-sm" type="button">📌 釘選/取消</button>
+            <button id="btn-del" class="btn-sm btn-danger" type="button">🗑️ 刪除</button>
+          </div>
+        </div>
+        <div id="proj-detail-status" class="status-msg" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+        <div id="proj-detail-header" class="proj-detail-header"></div>
+        <div id="proj-detail-meta" class="proj-detail-meta-grid"></div>
+
+        <!-- 各段落專屬人員 -->
+        <div class="proj-detail-section">
+          <h4 class="proj-detail-section-title">🎶 各段落專屬人員 (A melo / B melo / C melo / Last)</h4>
+          <div id="proj-detail-segments" class="grid-4"></div>
+        </div>
+
+        <!-- 各分段人力到齊狀態一覽 -->
+        <div class="proj-detail-section" style="margin-bottom: 0;">
+          <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+            <div>
+              <h4 class="proj-detail-section-title" style="margin-bottom: 6px;">
+                📊 各分段人力一覽：到齊狀態 (🟢全到 / ⚪未齊)
+              </h4>
+              <div class="pill-group">
+                <label class="pill-item">
+                  <input type="radio" name="dist-week" value="當週人力" checked />
+                  <span>當週人力</span>
+                </label>
+                <label class="pill-item">
+                  <input type="radio" name="dist-week" value="下週調查表" />
+                  <span>下週調查表</span>
+                </label>
+              </div>
+            </div>
+            <button id="btn-refresh-dist" class="btn-sm" type="button">🔄 立即更新狀態</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 (星期)</th>
+                  <th>A melo</th>
+                  <th>B melo</th>
+                  <th>C melo</th>
+                  <th>Last</th>
+                </tr>
+              </thead>
+              <tbody id="dist-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 視圖 C：新增 / 編輯專案頁面 -->
       <div id="proj-form-view" class="card hidden">
         <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
           <h3 id="form-page-title" style="margin: 0;">➕ 新增專案 / 企劃</h3>
-          <button id="btn-back-list">⬅️ 返回列表</button>
+          <button id="btn-back-list" type="button">⬅️ 返回</button>
         </div>
         <p style="color: var(--text-muted); font-size: 14px; margin-top: 0;">
           💡 <strong>填寫說明</strong>：新增項目請保持「目前編輯編號」為空白；所有人員欄位均直接從<strong>已註冊成員名單</strong>點選，送出後將完整列出。
@@ -613,6 +602,7 @@ Astro.response.headers.set('Expires', '0');
       members: [] as string[],
       projects: [] as Project[],
       selectedProjectId: '',
+      projView: 'list' as 'list' | 'detail' | 'form',
       catFilter: '全部',
       distWeekType: '當週人力',
       weekType: '當週人力',
@@ -716,45 +706,153 @@ Astro.response.headers.set('Expires', '0');
         `<strong>📆 下週調查</strong>：<code>${escapeHtml(timeMeta.nextWeekRange)}</code>`;
     }
 
-    function renderProjectsTable(projects: Project[]) {
-      const tbody = $('project-table-body');
-      if (projects.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">目前無符合條件的項目</td></tr>';
-      } else {
-        tbody.innerHTML = projects
-          .map((p) => {
-            const pinMark = p.pinned ? '📌 ' : '';
-            return `<tr>
-              <td>${escapeHtml(p.id)}</td>
-              <td>${pinMark}${escapeHtml(p.category)}</td>
-              <td>${escapeHtml(p.title)}</td>
-              <td>${escapeHtml(p.main_leader)}</td>
-              <td>${escapeHtml(p.sub_leader || '（無）')}</td>
-              <td>${escapeHtml(p.song)}</td>
-              <td>${escapeHtml(p.members.join(', '))}</td>
-              <td>${escapeHtml(p.shoot_date)}</td>
-              <td>${escapeHtml(p.stick_info)}</td>
-            </tr>`;
-          })
-          .join('');
+    function setProjectView(view: 'list' | 'detail' | 'form') {
+      state.projView = view;
+      $('proj-list-view').classList.toggle('hidden', view !== 'list');
+      $('proj-detail-view').classList.toggle('hidden', view !== 'detail');
+      $('proj-form-view').classList.toggle('hidden', view !== 'form');
+    }
+
+    function renderMemberChips(names: string[], emptyText = '（未設定）'): string {
+      if (!names || names.length === 0) {
+        return `<span class="proj-empty-val">${escapeHtml(emptyText)}</span>`;
+      }
+      return `<div class="proj-chip-list">${names
+        .map((n) => `<span class="proj-member-chip">${escapeHtml(n)}</span>`)
+        .join('')}</div>`;
+    }
+
+    function renderProjectDetail(proj: Project | undefined) {
+      if (!proj) {
+        setProjectView('list');
+        return;
       }
 
-      const sel = $<HTMLSelectElement>('proj-selector');
-      const prev = state.selectedProjectId;
-      sel.innerHTML = projects
+      const pinBadge = proj.pinned ? `<span class="proj-badge proj-badge-pin">📌 置頂</span>` : '';
+      $('proj-detail-header').innerHTML = `
+        <div class="proj-detail-badges">
+          ${pinBadge}
+          <span class="proj-badge proj-badge-cat">${escapeHtml(proj.category)}</span>
+          <span class="proj-badge proj-badge-id">${escapeHtml(proj.id)}</span>
+        </div>
+        <h3 class="proj-detail-title">${escapeHtml(proj.title)}</h3>
+      `;
+
+      $('btn-pin').textContent = proj.pinned ? '📌 取消釘選' : '📌 釘選置頂';
+
+      $('proj-detail-meta').innerHTML = `
+        <div class="proj-meta-item">
+          <div class="proj-meta-label">總負責人</div>
+          <div class="proj-meta-value">${escapeHtml(proj.main_leader || '（未填寫）')}</div>
+        </div>
+        <div class="proj-meta-item">
+          <div class="proj-meta-label">子負責人</div>
+          <div class="proj-meta-value">${escapeHtml(proj.sub_leader || '（無）')}</div>
+        </div>
+        <div class="proj-meta-item">
+          <div class="proj-meta-label">使用歌曲</div>
+          <div class="proj-meta-value">${escapeHtml(proj.song || '（未填寫）')}</div>
+        </div>
+        <div class="proj-meta-item">
+          <div class="proj-meta-label">預計拍攝日</div>
+          <div class="proj-meta-value">${escapeHtml(proj.shoot_date || '（未填寫）')}</div>
+        </div>
+        <div class="proj-meta-item">
+          <div class="proj-meta-label">棒子顏色數量</div>
+          <div class="proj-meta-value">${escapeHtml(proj.stick_info || '（未填寫）')}</div>
+        </div>
+        <div class="proj-meta-item proj-meta-item-wide">
+          <div class="proj-meta-label">參與人員（${proj.members.length} 人）</div>
+          <div class="proj-meta-value">${renderMemberChips(proj.members)}</div>
+        </div>
+      `;
+
+      const segments: Array<{ label: string; members: string[] }> = [
+        { label: 'A melo', members: proj.a_melo || [] },
+        { label: 'B melo', members: proj.b_melo || [] },
+        { label: 'C melo', members: proj.c_melo || [] },
+        { label: 'Last', members: proj.last || [] },
+      ];
+
+      $('proj-detail-segments').innerHTML = segments
         .map(
-          (p) =>
-            `<option value="${escapeHtml(p.id)}">${escapeHtml(p.id)} - ${escapeHtml(p.title)} (${escapeHtml(p.category)})</option>`
+          (seg) => `
+          <div class="proj-segment-card">
+            <div class="proj-segment-head">
+              <span class="proj-segment-name">${escapeHtml(seg.label)}</span>
+              <span class="proj-segment-count">${seg.members.length} 人</span>
+            </div>
+            ${renderMemberChips(seg.members)}
+          </div>`
         )
         .join('');
+    }
 
-      if (prev && projects.some((p) => p.id === prev)) {
-        sel.value = prev;
-      } else if (projects[0]) {
-        state.selectedProjectId = projects[0].id;
-        sel.value = projects[0].id;
-      } else {
+    async function openProjectDetail(projId: string, clearStatus = true) {
+      const proj = state.projects.find((p) => p.id === projId);
+      if (!proj) {
+        setProjectView('list');
+        return;
+      }
+      state.selectedProjectId = proj.id;
+      if (clearStatus) $('proj-detail-status').textContent = '';
+      renderProjectDetail(proj);
+      setProjectView('detail');
+      window.scrollTo(0, 0);
+      await refreshDistribution();
+    }
+
+    function renderProjectsTable(projects: Project[]) {
+      const container = $('project-button-list');
+      if (projects.length === 0) {
+        container.innerHTML =
+          '<div class="proj-empty-box">目前無符合條件的專案項目</div>';
         state.selectedProjectId = '';
+        if (state.projView === 'detail') {
+          setProjectView('list');
+        }
+        return;
+      }
+
+      container.innerHTML = projects
+        .map((p) => {
+          const pinBadge = p.pinned ? `<span class="proj-badge proj-badge-pin">📌 置頂</span>` : '';
+          const metaParts: string[] = [`👤 ${p.main_leader}`];
+          if (p.song) metaParts.push(`🎵 ${p.song}`);
+          if (p.shoot_date) metaParts.push(`📅 ${p.shoot_date}`);
+          metaParts.push(`👥 ${p.members.length} 人`);
+          return `<button type="button" class="proj-item-btn${p.pinned ? ' is-pinned' : ''}" data-proj-id="${escapeHtml(p.id)}">
+            <span class="proj-item-main">
+              <span class="proj-item-badges">
+                ${pinBadge}
+                <span class="proj-badge proj-badge-cat">${escapeHtml(p.category)}</span>
+                <span class="proj-badge proj-badge-id">${escapeHtml(p.id)}</span>
+              </span>
+              <span class="proj-item-title">${escapeHtml(p.title)}</span>
+              <span class="proj-item-meta">${metaParts.map((m) => `<span>${escapeHtml(m)}</span>`).join('')}</span>
+            </span>
+            <span class="proj-item-arrow">→</span>
+          </button>`;
+        })
+        .join('');
+
+      container.querySelectorAll<HTMLButtonElement>('.proj-item-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.projId || '';
+          if (id) openProjectDetail(id, true);
+        });
+      });
+
+      const prev = state.selectedProjectId;
+      if (prev && projects.some((p) => p.id === prev)) {
+        if (state.projView === 'detail') {
+          renderProjectDetail(projects.find((p) => p.id === prev));
+        }
+      } else {
+        state.selectedProjectId = projects[0]?.id || '';
+        if (state.projView === 'detail') {
+          setProjectView('list');
+        }
       }
     }
 
@@ -1108,6 +1206,9 @@ Astro.response.headers.set('Expires', '0');
         $('subpage-title').textContent = SECTION_TITLES[target];
       }
 
+      if (isProj) {
+        setProjectView('list');
+      }
       if (isMan && state.user) {
         loadAvailabilityView(false);
       }
@@ -1218,8 +1319,7 @@ Astro.response.headers.set('Expires', '0');
       showToast(res.message || '登入成功');
       await loadBootstrap(true);
       switchMainSection('home');
-      $('proj-list-view').classList.remove('hidden');
-      $('proj-form-view').classList.add('hidden');
+      setProjectView('list');
       startSyncTimer();
     }
 
@@ -1381,17 +1481,15 @@ Astro.response.headers.set('Expires', '0');
       }
     });
 
-    document.querySelectorAll<HTMLInputElement>('input[name="cat-filter"]').forEach((el) => {
-      el.addEventListener('change', async () => {
-        state.catFilter = el.value;
-        const res = await api<{ projects: Project[] }>(
-          `/api/projects?category=${encodeURIComponent(state.catFilter)}`
-        );
-        if (res.ok) {
-          state.projects = res.projects;
-          renderProjectsTable(res.projects);
-        }
-      });
+    $<HTMLSelectElement>('cat-filter-select').addEventListener('change', async (e) => {
+      state.catFilter = (e.target as HTMLSelectElement).value;
+      const res = await api<{ projects: Project[] }>(
+        `/api/projects?category=${encodeURIComponent(state.catFilter)}`
+      );
+      if (res.ok) {
+        state.projects = res.projects;
+        renderProjectsTable(res.projects);
+      }
     });
 
     async function refreshDistribution() {
@@ -1405,9 +1503,10 @@ Astro.response.headers.set('Expires', '0');
       if (res.ok) renderDistribution(res.distribution);
     }
 
-    $('proj-selector').addEventListener('change', (e) => {
-      state.selectedProjectId = (e.target as HTMLSelectElement).value;
-      refreshDistribution();
+    $('btn-detail-back').addEventListener('click', () => {
+      $('proj-detail-status').textContent = '';
+      setProjectView('list');
+      window.scrollTo(0, 0);
     });
 
     document.querySelectorAll<HTMLInputElement>('input[name="dist-week"]').forEach((el) => {
@@ -1421,15 +1520,21 @@ Astro.response.headers.set('Expires', '0');
 
     $('btn-go-new-proj').addEventListener('click', async () => {
       await loadBootstrap(false);
-      $('proj-list-view').classList.add('hidden');
-      $('proj-form-view').classList.remove('hidden');
+      if ($<HTMLInputElement>('edit-proj-id').value.trim()) {
+        applyProjectForm(state.members, {}, '➕ 新增專案 / 企劃');
+      }
+      setProjectView('form');
       $('proj-form-status').textContent = '';
     });
 
     $('btn-back-list').addEventListener('click', () => {
-      $('proj-list-view').classList.remove('hidden');
-      $('proj-form-view').classList.add('hidden');
+      const editingId = $<HTMLInputElement>('edit-proj-id').value.trim();
       $('proj-form-status').textContent = '';
+      if (editingId && state.projects.some((p) => p.id === editingId)) {
+        openProjectDetail(editingId, true);
+      } else {
+        setProjectView('list');
+      }
     });
 
     $('btn-new-mode').addEventListener('click', () => {
@@ -1447,8 +1552,7 @@ Astro.response.headers.set('Expires', '0');
         new Set([...state.members, proj.main_leader, ...proj.members].filter(Boolean))
       );
       applyProjectForm(extraOpts, proj, `✏️ 編輯專案：${proj.title} (${proj.id})`);
-      $('proj-list-view').classList.add('hidden');
-      $('proj-form-view').classList.remove('hidden');
+      setProjectView('form');
       $('proj-form-status').textContent = `✏️ 已載入「${proj.title}」，修改完成後請點擊「✅ 確認送出並發布」。`;
     });
 
@@ -1457,7 +1561,7 @@ Astro.response.headers.set('Expires', '0');
       const res = await api(`/api/projects/${encodeURIComponent(state.selectedProjectId)}/pin`, {
         method: 'POST',
       });
-      $('proj-list-status').textContent = res.message || res.error || '';
+      $('proj-detail-status').textContent = res.message || res.error || '';
       await loadBootstrap(false);
     });
 
@@ -1468,6 +1572,7 @@ Astro.response.headers.set('Expires', '0');
       });
       $('proj-list-status').textContent = res.message || res.error || '';
       state.selectedProjectId = '';
+      setProjectView('list');
       await loadBootstrap(false);
     });
 
@@ -1516,16 +1621,18 @@ Astro.response.headers.set('Expires', '0');
       }
 
       showToast(res.message || '已發布');
-      $('proj-list-status').textContent = res.message || '';
       state.catFilter = '全部';
-      document.querySelectorAll<HTMLInputElement>('input[name="cat-filter"]').forEach((el) => {
-        el.checked = el.value === '全部';
-      });
+      $<HTMLSelectElement>('cat-filter-select').value = '全部';
       if (res.id) state.selectedProjectId = res.id;
-      $('proj-list-view').classList.remove('hidden');
-      $('proj-form-view').classList.add('hidden');
       applyProjectForm(state.members, {}, '➕ 新增專案 / 企劃');
       await loadBootstrap(false);
+      if (res.id && state.projects.some((p) => p.id === res.id)) {
+        $('proj-detail-status').textContent = res.message || '';
+        await openProjectDetail(res.id, false);
+      } else {
+        $('proj-list-status').textContent = res.message || '';
+        setProjectView('list');
+      }
     });
 
     // Manpower & Availability handlers
