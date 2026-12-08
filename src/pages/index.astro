@@ -52,49 +52,108 @@ Astro.response.headers.set('Expires', '0');
       <button id="btn-logout" class="btn-sm">🚪 切換帳號</button>
     </div>
 
-    <!-- 1. 主導覽切換按鈕 -->
-    <div class="main-nav-row">
-      <button id="btn-nav-projects" class="main-nav-btn active">
-        <span class="nav-label-desktop">📋 專案 / 企劃 / 比賽 / 商演</span>
-        <span class="nav-label-mobile">📋 專案</span>
-      </button>
-      <button id="btn-nav-manpower" class="main-nav-btn inactive">
-        <span class="nav-label-desktop">👥 當週人力與調查表</span>
-        <span class="nav-label-mobile">👥 人力</span>
-      </button>
-      <button id="btn-nav-chat" class="main-nav-btn inactive">
-        <span class="nav-label-desktop">💬 團隊聊天室</span>
-        <span class="nav-label-mobile">💬 聊天</span>
-        <span id="nav-chat-badge" class="nav-unread-badge hidden">0</span>
-      </button>
-      <button id="btn-nav-account" class="main-nav-btn inactive">
-        <span class="nav-label-desktop">⚙️ 帳號與成員管理</span>
-        <span class="nav-label-mobile">⚙️ 帳號</span>
-      </button>
+    <!-- 子頁面返回首頁導覽列（位於首頁時隱藏） -->
+    <div id="subpage-topbar" class="subpage-topbar hidden">
+      <button id="btn-back-home" class="btn-back-home" type="button">🏠 返回首頁</button>
+      <div id="subpage-title" class="subpage-title"></div>
+    </div>
+
+    <!-- 【首頁】所有頁面跳轉按鈕集合 -->
+    <div id="section-home">
+      <div class="card home-hub">
+        <div class="home-hub-header">
+          <h2 class="home-hub-title">🏠 功能首頁</h2>
+          <p class="home-hub-sub">點擊下方按鈕即可快速跳轉至對應功能頁面</p>
+        </div>
+
+        <div class="home-nav-grid">
+          <button id="btn-nav-notice" class="home-nav-card home-nav-notice" type="button">
+            <span class="home-nav-icon">📢</span>
+            <span class="home-nav-content">
+              <span class="home-nav-title-row">
+                <span class="home-nav-title">當月代辦事項公告欄</span>
+                <span class="notice-hot-tag">重要公告</span>
+              </span>
+              <span id="home-notice-preview" class="home-nav-desc">點擊查看與更新本月重要公告與代辦事項</span>
+            </span>
+            <span class="home-nav-trailing">
+              <span class="home-nav-arrow">→</span>
+            </span>
+          </button>
+
+          <button id="btn-nav-projects" class="home-nav-card home-nav-projects" type="button">
+            <span class="home-nav-icon">📋</span>
+            <span class="home-nav-content">
+              <span class="home-nav-title">專案 / 企劃 / 比賽 / 商演</span>
+              <span class="home-nav-desc">管理專案列表、段落人員與到齊狀態</span>
+            </span>
+            <span class="home-nav-trailing">
+              <span class="home-nav-arrow">→</span>
+            </span>
+          </button>
+
+          <button id="btn-nav-manpower" class="home-nav-card home-nav-manpower" type="button">
+            <span class="home-nav-icon">👥</span>
+            <span class="home-nav-content">
+              <span class="home-nav-title">當週人力與調查表</span>
+              <span class="home-nav-desc">查看當週人力總覽與填寫下週調查表</span>
+            </span>
+            <span class="home-nav-trailing">
+              <span class="home-nav-arrow">→</span>
+            </span>
+          </button>
+
+          <button id="btn-nav-chat" class="home-nav-card home-nav-chat" type="button">
+            <span class="home-nav-icon">💬</span>
+            <span class="home-nav-content">
+              <span class="home-nav-title">團隊聊天室</span>
+              <span class="home-nav-desc">全體已註冊成員即時訊息與圖片交流</span>
+            </span>
+            <span class="home-nav-trailing">
+              <span id="nav-chat-badge" class="nav-unread-badge hidden">0</span>
+              <span class="home-nav-arrow">→</span>
+            </span>
+          </button>
+
+          <button id="btn-nav-account" class="home-nav-card home-nav-account" type="button">
+            <span class="home-nav-icon">⚙️</span>
+            <span class="home-nav-content">
+              <span class="home-nav-title">帳號與成員管理</span>
+              <span class="home-nav-desc">個人檔案頭像、密碼更新與成員權限</span>
+            </span>
+            <span class="home-nav-trailing">
+              <span class="home-nav-arrow">→</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 【獨立頁面】當月代辦事項公告欄 -->
+    <div id="section-notice" class="hidden">
+      <div class="card notice-page-card">
+        <div class="notice-page-header">
+          <h3 style="margin: 0;">📢 當月代辦事項公告欄</h3>
+          <span class="notice-hot-tag">重要公告</span>
+        </div>
+        <div class="row-stretch">
+          <div class="col-2">
+            <textarea
+              id="todo-box"
+              class="todo-textarea notice-page-textarea"
+              placeholder="請在此輸入當月代辦事項公告..."
+            ></textarea>
+          </div>
+          <div class="col" style="display: flex; flex-direction: column; justify-content: center; gap: 6px;">
+            <button id="btn-save-todo" class="btn-primary">💾 儲存並同步代辦事項</button>
+            <div id="todo-status" class="status-msg"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- 【主頁面一】專案 / 企劃 -->
-    <div id="section-projects">
-      <!-- 當月代辦事項公告欄（僅於專案頁面置頂顯示） -->
-      <details class="accordion" open>
-        <summary>📅 當月代辦事項公告欄</summary>
-        <div class="accordion-body">
-          <div class="row-stretch">
-            <div class="col-2">
-              <textarea
-                id="todo-box"
-                class="todo-textarea"
-                placeholder="請在此輸入當月代辦事項公告..."
-              ></textarea>
-            </div>
-            <div class="col" style="display: flex; flex-direction: column; justify-content: center; gap: 6px;">
-              <button id="btn-save-todo" class="btn-primary">💾 儲存並同步代辦事項</button>
-              <div id="todo-status" class="status-msg"></div>
-            </div>
-          </div>
-        </div>
-      </details>
-
+    <div id="section-projects" class="hidden">
       <!-- 視圖 A：專案列表總覽頁 -->
       <div id="proj-list-view" class="card">
         <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
@@ -559,7 +618,7 @@ Astro.response.headers.set('Expires', '0');
       catFilter: '全部',
       distWeekType: '當週人力',
       weekType: '當週人力',
-      activeSection: 'projects' as 'projects' | 'manpower' | 'chat' | 'account',
+      activeSection: 'home' as 'home' | 'notice' | 'projects' | 'manpower' | 'chat' | 'account',
       syncTimer: null as number | null,
       chatMessages: [] as ChatMessage[],
       chatHistoryLoaded: false,
@@ -1005,20 +1064,52 @@ Astro.response.headers.set('Expires', '0');
       }
     }
 
-    function switchMainSection(target: 'projects' | 'manpower' | 'chat' | 'account') {
+    const SECTION_TITLES: Record<
+      'notice' | 'projects' | 'manpower' | 'chat' | 'account',
+      string
+    > = {
+      notice: '📢 當月代辦事項公告欄',
+      projects: '📋 專案 / 企劃 / 比賽 / 商演',
+      manpower: '👥 當週人力與調查表',
+      chat: '💬 團隊聊天室',
+      account: '⚙️ 帳號與成員管理',
+    };
+
+    function renderHomeNoticePreview(todos: string) {
+      const el = $('home-notice-preview');
+      if (!el) return;
+      const firstLine = (todos || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find(Boolean);
+      el.textContent = firstLine
+        ? `最新公告：${firstLine}`
+        : '點擊查看與更新本月重要公告與代辦事項';
+    }
+
+    function switchMainSection(
+      target: 'home' | 'notice' | 'projects' | 'manpower' | 'chat' | 'account'
+    ) {
       state.activeSection = target;
+      const isHome = target === 'home';
+      const isNotice = target === 'notice';
       const isProj = target === 'projects';
       const isMan = target === 'manpower';
       const isChat = target === 'chat';
       const isAcc = target === 'account';
+
+      $('section-home').classList.toggle('hidden', !isHome);
+      $('section-notice').classList.toggle('hidden', !isNotice);
       $('section-projects').classList.toggle('hidden', !isProj);
       $('section-manpower').classList.toggle('hidden', !isMan);
       $('section-chat').classList.toggle('hidden', !isChat);
       $('section-account').classList.toggle('hidden', !isAcc);
-      $('btn-nav-projects').className = `main-nav-btn ${isProj ? 'active' : 'inactive'}`;
-      $('btn-nav-manpower').className = `main-nav-btn ${isMan ? 'active' : 'inactive'}`;
-      $('btn-nav-chat').className = `main-nav-btn ${isChat ? 'active' : 'inactive'}`;
-      $('btn-nav-account').className = `main-nav-btn ${isAcc ? 'active' : 'inactive'}`;
+
+      $('subpage-topbar').classList.toggle('hidden', isHome);
+      if (!isHome) {
+        $('subpage-title').textContent = SECTION_TITLES[target];
+      }
+
       if (isMan && state.user) {
         loadAvailabilityView(false);
       }
@@ -1028,6 +1119,7 @@ Astro.response.headers.set('Expires', '0');
       if (isAcc && state.user?.role === 'admin') {
         loadAdminUsers();
       }
+      window.scrollTo(0, 0);
     }
 
     async function loadBootstrap(initial = false) {
@@ -1070,6 +1162,7 @@ Astro.response.headers.set('Expires', '0');
       if (initial || activeEl !== $('todo-box')) {
         $<HTMLTextAreaElement>('todo-box').value = res.todos || '';
       }
+      renderHomeNoticePreview(res.todos || '');
 
       renderWeekBanner(res.time);
       renderProjectsTable(res.projects);
@@ -1126,7 +1219,7 @@ Astro.response.headers.set('Expires', '0');
       $('auth-status').textContent = res.message || '';
       showToast(res.message || '登入成功');
       await loadBootstrap(true);
-      switchMainSection('projects');
+      switchMainSection('home');
       $('proj-list-view').classList.remove('hidden');
       $('proj-form-view').classList.add('hidden');
       startSyncTimer();
@@ -1147,6 +1240,7 @@ Astro.response.headers.set('Expires', '0');
       if (state.syncTimer) clearInterval(state.syncTimer);
       disconnectChatWebSocket();
       updateChatUnreadBadge(0);
+      switchMainSection('home');
       $('auth-box').classList.remove('hidden');
       $('main-box').classList.add('hidden');
       $('auth-status').textContent = '';
@@ -1156,8 +1250,13 @@ Astro.response.headers.set('Expires', '0');
       const todos = $<HTMLTextAreaElement>('todo-box').value;
       const res = await api('/api/todos', { method: 'PUT', body: JSON.stringify({ todos }) });
       $('todo-status').textContent = res.message || res.error || '';
+      if (res.ok) {
+        renderHomeNoticePreview(todos);
+      }
     });
 
+    $('btn-back-home').addEventListener('click', () => switchMainSection('home'));
+    $('btn-nav-notice').addEventListener('click', () => switchMainSection('notice'));
     $('btn-nav-projects').addEventListener('click', () => switchMainSection('projects'));
     $('btn-nav-manpower').addEventListener('click', () => switchMainSection('manpower'));
     $('btn-nav-chat').addEventListener('click', () => switchMainSection('chat'));
