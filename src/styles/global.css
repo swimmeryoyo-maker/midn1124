@@ -1504,22 +1504,6 @@ td.wrap-cell {
   color: #e6c5c7;
 }
 
-.chat-msg-bubble.image-msg .chat-msg-content {
-  padding: 4px;
-  background-color: transparent;
-  border-color: var(--border-block);
-}
-
-.chat-image {
-  display: block;
-  max-width: 260px;
-  max-height: 280px;
-  border-radius: 10px;
-  cursor: zoom-in;
-  object-fit: contain;
-  background-color: #161820;
-}
-
 .chat-msg-delete-btn {
   position: absolute;
   top: -8px;
@@ -1586,15 +1570,6 @@ td.wrap-cell {
   align-items: flex-end;
   gap: 8px;
   flex-shrink: 0;
-}
-
-.chat-attach-btn {
-  width: 42px;
-  height: 42px;
-  min-height: 42px;
-  padding: 0;
-  flex-shrink: 0;
-  font-size: 18px;
 }
 
 .chat-text-input {

@@ -107,7 +107,7 @@ Astro.response.headers.set('Expires', '0');
             <span class="home-nav-icon">💬</span>
             <span class="home-nav-content">
               <span class="home-nav-title">團隊聊天室</span>
-              <span class="home-nav-desc">全體已註冊成員即時訊息與圖片交流</span>
+              <span class="home-nav-desc">全體已註冊成員即時文字訊息交流</span>
             </span>
             <span class="home-nav-trailing">
               <span id="nav-chat-badge" class="nav-unread-badge hidden">0</span>
@@ -554,8 +554,6 @@ Astro.response.headers.set('Expires', '0');
           </div>
 
           <div class="chat-input-area">
-            <input id="chat-file-input" type="file" accept="image/*" class="hidden" />
-            <button id="btn-chat-attach" class="chat-attach-btn" type="button" title="傳送圖片">🖼️</button>
             <textarea
               id="chat-input"
               class="chat-text-input"
@@ -568,10 +566,10 @@ Astro.response.headers.set('Expires', '0');
       </div>
     </div>
 
-    <!-- 圖片預覽 Lightbox -->
+    <!-- 頭像預覽 Lightbox -->
     <div id="chat-lightbox" class="chat-lightbox hidden" role="dialog" aria-modal="true">
       <button id="btn-chat-lightbox-close" class="chat-lightbox-close" type="button" aria-label="關閉預覽">×</button>
-      <img id="chat-lightbox-img" alt="聊天圖片預覽" />
+      <img id="chat-lightbox-img" alt="頭像預覽" />
     </div>
   </section>
 
@@ -603,7 +601,7 @@ Astro.response.headers.set('Expires', '0');
       sender: string;
       sender_role?: 'admin' | 'user';
       content: string;
-      message_type: 'text' | 'image';
+      message_type: 'text';
       created_at: string;
       is_mine: boolean;
       failed?: boolean;
@@ -1904,7 +1902,6 @@ Astro.response.headers.set('Expires', '0');
       listEl.innerHTML = state.chatMessages
         .map((msg) => {
           const isSelf = msg.is_mine;
-          const isImage = msg.message_type === 'image';
           const canDelete =
             !msg.failed &&
             !msg.pending &&
@@ -1917,16 +1914,17 @@ Astro.response.headers.set('Expires', '0');
           const deleteBtnHtml = canDelete
             ? `<button type="button" class="chat-msg-delete-btn" data-del-id="${msg.id}" title="刪除訊息">×</button>`
             : '';
-          const bodyHtml = isImage
-            ? `<img src="${escapeHtml(msg.content)}" alt="聊天圖片" class="chat-image" data-lightbox-src="${escapeHtml(msg.content)}" loading="lazy" />${deleteBtnHtml}`
-            : `${escapeHtml(msg.content)}${deleteBtnHtml}`;
+          const safeText = msg.content.startsWith('data:image/')
+            ? '（圖片訊息已停用）'
+            : msg.content;
+          const bodyHtml = `${escapeHtml(safeText)}${deleteBtnHtml}`;
           const statusHtml = msg.failed
             ? `<div class="chat-msg-status"><span>傳送失敗</span><button type="button" class="chat-retry-btn" data-retry-id="${escapeHtml(String(msg.id))}">重試</button></div>`
             : `<div class="chat-msg-time">${msg.pending ? '傳送中...' : escapeHtml(formatChatMessageTime(msg.created_at))}</div>`;
 
           return `<div class="chat-msg-row${isSelf ? ' self' : ''}">
             ${avatarHtml}
-            <div class="chat-msg-bubble${isSelf ? ' self' : ''}${msg.failed ? ' failed' : ''}${isImage ? ' image-msg' : ''}">
+            <div class="chat-msg-bubble${isSelf ? ' self' : ''}${msg.failed ? ' failed' : ''}">
               ${senderHtml}
               <div class="chat-msg-content">${bodyHtml}</div>
               ${statusHtml}
@@ -1948,11 +1946,7 @@ Astro.response.headers.set('Expires', '0');
           const retryId = btn.dataset.retryId || '';
           const failedMsg = state.chatMessages.find((m) => String(m.id) === retryId);
           if (failedMsg) {
-            sendChatMessage(
-              failedMsg.content,
-              failedMsg.message_type === 'image' ? 'image' : 'text',
-              retryId
-            );
+            sendChatMessage(failedMsg.content, retryId);
           }
         });
       });
@@ -2249,13 +2243,9 @@ Astro.response.headers.set('Expires', '0');
       await loadInitialChatHistory(true);
     }
 
-    async function sendChatMessage(
-      content: string,
-      messageType: 'text' | 'image' = 'text',
-      retryTempId?: string
-    ) {
+    async function sendChatMessage(content: string, retryTempId?: string) {
       if (!state.user) return;
-      const clean = messageType === 'text' ? content.trim() : content;
+      const clean = content.trim();
       if (!clean) return;
 
       const tempId = retryTempId || `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -2264,7 +2254,7 @@ Astro.response.headers.set('Expires', '0');
         sender: state.user.username,
         sender_role: state.user.role,
         content: clean,
-        message_type: messageType,
+        message_type: 'text',
         created_at: new Date().toISOString(),
         is_mine: true,
         pending: true,
@@ -2288,7 +2278,7 @@ Astro.response.headers.set('Expires', '0');
             JSON.stringify({
               type: 'message',
               content: clean,
-              message_type: messageType,
+              message_type: 'text',
               clientId: tempId,
             })
           );
@@ -2302,7 +2292,7 @@ Astro.response.headers.set('Expires', '0');
       try {
         const res = await api<{ message: ChatMessage }>('/api/chat/messages', {
           method: 'POST',
-          body: JSON.stringify({ content: clean, messageType, clientId: tempId }),
+          body: JSON.stringify({ content: clean, messageType: 'text', clientId: tempId }),
         });
         if (!res.ok || !res.message) {
           throw new Error(res.error || '傳送失敗');
@@ -2333,46 +2323,6 @@ Astro.response.headers.set('Expires', '0');
       }
       state.chatMessages = state.chatMessages.filter((m) => m.id !== msgId);
       renderChatMessages('preserve');
-    }
-
-    function compressImageToDataUrl(file: File): Promise<string> {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('讀取圖片失敗'));
-        reader.onload = () => {
-          const img = new Image();
-          img.onerror = () => reject(new Error('無法解析圖片格式'));
-          img.onload = () => {
-            const maxDim = 960;
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              const scale = Math.min(maxDim / width, maxDim / height);
-              width = Math.round(width * scale);
-              height = Math.round(height * scale);
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              reject(new Error('無法建立畫布'));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-            let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-            if (dataUrl.length > 420_000) {
-              dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-            }
-            if (dataUrl.length > 440_000) {
-              reject(new Error('圖片壓縮後仍過大，請選擇較小的圖片'));
-              return;
-            }
-            resolve(dataUrl);
-          };
-          img.src = String(reader.result || '');
-        };
-        reader.readAsDataURL(file);
-      });
     }
 
     function openChatLightbox(src: string) {
@@ -2445,7 +2395,7 @@ Astro.response.headers.set('Expires', '0');
         chatInputEl.value = '';
         autoResizeChatInput();
         saveChatDraft('');
-        sendChatMessage(text, 'text');
+        sendChatMessage(text);
       }
     });
 
@@ -2455,24 +2405,7 @@ Astro.response.headers.set('Expires', '0');
       chatInputEl.value = '';
       autoResizeChatInput();
       saveChatDraft('');
-      sendChatMessage(text, 'text');
-    });
-
-    $('btn-chat-attach').addEventListener('click', () => {
-      $<HTMLInputElement>('chat-file-input').click();
-    });
-
-    $<HTMLInputElement>('chat-file-input').addEventListener('change', async (e) => {
-      const input = e.target as HTMLInputElement;
-      const file = input.files?.[0];
-      input.value = '';
-      if (!file) return;
-      try {
-        const dataUrl = await compressImageToDataUrl(file);
-        await sendChatMessage(dataUrl, 'image');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : '圖片處理失敗', true);
-      }
+      sendChatMessage(text);
     });
 
     $('btn-chat-lightbox-close').addEventListener('click', closeChatLightbox);

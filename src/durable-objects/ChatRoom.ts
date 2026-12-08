@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { formatTwIso } from '../lib/time';
 import { completeClose } from './wsClose';
 
-export type ChatMessageType = 'text' | 'image';
+export type ChatMessageType = 'text';
 
 export interface ChatMessageItem {
   id: number;
@@ -23,7 +23,6 @@ interface ConnectionState {
 
 export const TEAM_LOBBY_ROOM_NAME = 'team-lobby';
 export const MAX_TEXT_MESSAGE_LENGTH = 2000;
-export const MAX_IMAGE_DATA_URL_LENGTH = 450_000;
 
 const SEND_RATE_LIMIT = 20;
 const SEND_RATE_WINDOW_MS = 10_000;
@@ -392,22 +391,18 @@ export class ChatRoom extends DurableObject<Env> {
     rawContent: unknown,
     rawType: unknown
   ): { ok: true; content: string; messageType: ChatMessageType } | { ok: false; error: string } {
-    const messageType: ChatMessageType = rawType === 'image' ? 'image' : 'text';
+    if (rawType === 'image') {
+      return { ok: false, error: '⚠️ 聊天室已停用圖片傳送功能' };
+    }
     if (typeof rawContent !== 'string') {
       return { ok: false, error: '⚠️ 訊息內容格式錯誤' };
     }
-    if (messageType === 'text') {
-      const trimmed = rawContent.trim();
-      if (!trimmed) return { ok: false, error: '⚠️ 訊息內容不能為空' };
-      if (trimmed.length > MAX_TEXT_MESSAGE_LENGTH) {
-        return { ok: false, error: `⚠️ 訊息長度上限為 ${MAX_TEXT_MESSAGE_LENGTH} 字` };
-      }
-      return { ok: true, content: trimmed, messageType: 'text' };
+    const trimmed = rawContent.trim();
+    if (!trimmed) return { ok: false, error: '⚠️ 訊息內容不能為空' };
+    if (trimmed.length > MAX_TEXT_MESSAGE_LENGTH) {
+      return { ok: false, error: `⚠️ 訊息長度上限為 ${MAX_TEXT_MESSAGE_LENGTH} 字` };
     }
-    if (!rawContent.startsWith('data:image/') || rawContent.length > MAX_IMAGE_DATA_URL_LENGTH) {
-      return { ok: false, error: '⚠️ 圖片格式不支援或檔案過大' };
-    }
-    return { ok: true, content: rawContent, messageType: 'image' };
+    return { ok: true, content: trimmed, messageType: 'text' };
   }
 
   private storeAndBroadcast(
@@ -509,7 +504,7 @@ export class ChatRoom extends DurableObject<Env> {
 
     const countRow = [
       ...this.ctx.storage.sql.exec(
-        'SELECT COUNT(*) AS cnt FROM messages WHERE deleted = 0 AND sender != ? AND id > ?',
+        "SELECT COUNT(*) AS cnt FROM messages WHERE deleted = 0 AND message_type = 'text' AND sender != ? AND id > ?",
         username,
         lastReadId
       ),
@@ -530,7 +525,7 @@ export class ChatRoom extends DurableObject<Env> {
         ? this.ctx.storage.sql.exec(
             `SELECT id, sender, sender_role, content, message_type, created_at
              FROM messages
-             WHERE deleted = 0 AND id < ?
+             WHERE deleted = 0 AND message_type = 'text' AND id < ?
              ORDER BY id DESC
              LIMIT ?`,
             beforeId,
@@ -539,7 +534,7 @@ export class ChatRoom extends DurableObject<Env> {
         : this.ctx.storage.sql.exec(
             `SELECT id, sender, sender_role, content, message_type, created_at
              FROM messages
-             WHERE deleted = 0
+             WHERE deleted = 0 AND message_type = 'text'
              ORDER BY id DESC
              LIMIT ?`,
             probeLimit
@@ -555,7 +550,7 @@ export class ChatRoom extends DurableObject<Env> {
         sender: String(r.sender),
         sender_role: r.sender_role === 'admin' ? 'admin' : 'user',
         content: String(r.content),
-        message_type: r.message_type === 'image' ? 'image' : 'text',
+        message_type: 'text',
         created_at: String(r.created_at),
       }));
 
