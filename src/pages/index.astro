@@ -46,12 +46,6 @@ Astro.response.headers.set('Expires', '0');
 
   <!-- 登入後主系統介面 -->
   <section id="main-box" class="hidden">
-    <!-- 頂部狀態列 -->
-    <div class="card row" style="justify-content: space-between; padding: 12px 16px;">
-      <div id="header-info" style="font-size: 16px;">歡迎使用</div>
-      <button id="btn-logout" class="btn-sm">🚪 切換帳號</button>
-    </div>
-
     <!-- 子頁面返回首頁導覽列（位於首頁時隱藏） -->
     <div id="subpage-topbar" class="subpage-topbar hidden">
       <button id="btn-back-home" class="btn-back-home" type="button">🏠 返回首頁</button>
@@ -60,6 +54,12 @@ Astro.response.headers.set('Expires', '0');
 
     <!-- 【首頁】所有頁面跳轉按鈕集合 -->
     <div id="section-home">
+      <!-- 頂部使用者資訊列（僅於首頁顯示） -->
+      <div class="card row" style="justify-content: space-between; padding: 12px 16px;">
+        <div id="header-info" style="font-size: 16px;">歡迎使用</div>
+        <button id="btn-logout" class="btn-sm">🚪 切換帳號</button>
+      </div>
+
       <div class="card home-hub">
         <div class="home-hub-header">
           <h2 class="home-hub-title">🏠 功能首頁</h2>
