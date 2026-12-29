@@ -636,6 +636,7 @@ Astro.response.headers.set('Expires', '0');
     }
 
     const state = {
+      rootView: 'auth' as 'auth' | 'main',
       user: null as User | null,
       members: [] as string[],
       formMemberOpts: [] as string[],
@@ -677,6 +678,195 @@ Astro.response.headers.set('Expires', '0');
       el.textContent = msg;
       container.appendChild(el);
       setTimeout(() => el.remove(), 3500);
+    }
+
+    type PageTransitionDirection = 'forward' | 'backward' | 'fade';
+
+    const PAGE_ANIM_CLASSES = [
+      'page-anim-enter-forward',
+      'page-anim-leave-forward',
+      'page-anim-enter-backward',
+      'page-anim-leave-backward',
+      'page-anim-enter-fade',
+      'page-anim-leave-fade',
+    ] as const;
+
+    const TOPBAR_ANIM_CLASSES = ['page-topbar-enter', 'page-topbar-leave'] as const;
+
+    const pageTransitionGroups = new Map<
+      string,
+      { token: number; leaveTimer: number | null; enterTimer: number | null }
+    >();
+
+    function prefersReducedMotion(): boolean {
+      return (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      );
+    }
+
+    function clearPageAnimClasses(el: HTMLElement) {
+      el.classList.remove(...PAGE_ANIM_CLASSES);
+    }
+
+    function setSubpageTitle(text: string, animate = false) {
+      const el = $('subpage-title');
+      if (!el) return;
+      const changed = el.textContent !== text;
+      el.textContent = text;
+      if (!changed || !animate || prefersReducedMotion()) return;
+      el.classList.remove('page-title-swap');
+      void el.offsetWidth;
+      el.classList.add('page-title-swap');
+      el.addEventListener(
+        'animationend',
+        () => el.classList.remove('page-title-swap'),
+        { once: true }
+      );
+    }
+
+    function setSubpageTopbarVisible(visible: boolean, animate: boolean) {
+      const topbar = $('subpage-topbar');
+      topbar.classList.remove(...TOPBAR_ANIM_CLASSES);
+      if (!visible) {
+        topbar.classList.add('hidden');
+        return;
+      }
+      topbar.classList.remove('hidden');
+      if (animate && !prefersReducedMotion()) {
+        void topbar.offsetWidth;
+        topbar.classList.add('page-topbar-enter');
+        topbar.addEventListener(
+          'animationend',
+          () => topbar.classList.remove('page-topbar-enter'),
+          { once: true }
+        );
+      }
+    }
+
+    function transitionViewGroup(
+      groupKey: string,
+      allEls: HTMLElement[],
+      targetEl: HTMLElement,
+      options: {
+        direction?: PageTransitionDirection;
+        animate?: boolean;
+        scrollTop?: boolean;
+        onBeforeLeave?: () => void;
+        onBeforeShow?: () => void;
+        onAfterShow?: () => void;
+      } = {}
+    ) {
+      const {
+        direction = 'forward',
+        animate = true,
+        scrollTop = false,
+        onBeforeLeave,
+        onBeforeShow,
+        onAfterShow,
+      } = options;
+
+      const group = pageTransitionGroups.get(groupKey) || {
+        token: 0,
+        leaveTimer: null,
+        enterTimer: null,
+      };
+      group.token += 1;
+      const myToken = group.token;
+      if (group.leaveTimer !== null) {
+        window.clearTimeout(group.leaveTimer);
+        group.leaveTimer = null;
+      }
+      if (group.enterTimer !== null) {
+        window.clearTimeout(group.enterTimer);
+        group.enterTimer = null;
+      }
+      pageTransitionGroups.set(groupKey, group);
+
+      const currentEl = allEls.find(
+        (el) => el !== targetEl && !el.classList.contains('hidden')
+      );
+
+      for (const el of allEls) {
+        clearPageAnimClasses(el);
+      }
+
+      if (!animate || !currentEl || prefersReducedMotion()) {
+        for (const el of allEls) {
+          el.classList.toggle('hidden', el !== targetEl);
+        }
+        onBeforeShow?.();
+        if (scrollTop) window.scrollTo(0, 0);
+        onAfterShow?.();
+        return;
+      }
+
+      for (const el of allEls) {
+        if (el !== currentEl) {
+          el.classList.add('hidden');
+        }
+      }
+
+      onBeforeLeave?.();
+
+      const leaveClass = `page-anim-leave-${direction}`;
+      const enterClass = `page-anim-enter-${direction}`;
+      const leaveDurationMs = direction === 'fade' ? 125 : 135;
+      const enterDurationMs = direction === 'fade' ? 250 : 290;
+
+      void currentEl.offsetWidth;
+      currentEl.classList.add(leaveClass);
+
+      group.leaveTimer = window.setTimeout(() => {
+        if (group.token !== myToken) return;
+        group.leaveTimer = null;
+
+        currentEl.classList.remove(leaveClass);
+        currentEl.classList.add('hidden');
+
+        onBeforeShow?.();
+        if (scrollTop) window.scrollTo(0, 0);
+
+        targetEl.classList.remove('hidden');
+        void targetEl.offsetWidth;
+        targetEl.classList.add(enterClass);
+
+        onAfterShow?.();
+
+        group.enterTimer = window.setTimeout(() => {
+          if (group.token !== myToken) return;
+          group.enterTimer = null;
+          targetEl.classList.remove(enterClass);
+        }, enterDurationMs);
+      }, leaveDurationMs);
+    }
+
+    function setRootView(
+      target: 'auth' | 'main',
+      options: {
+        animate?: boolean;
+        direction?: PageTransitionDirection;
+        onBeforeShow?: () => void;
+      } = {}
+    ) {
+      const prev = state.rootView;
+      state.rootView = target;
+      const authEl = $('auth-box');
+      const mainEl = $('main-box');
+      const targetEl = target === 'main' ? mainEl : authEl;
+      const defaultDir: PageTransitionDirection =
+        prev === 'auth' && target === 'main'
+          ? 'forward'
+          : prev === 'main' && target === 'auth'
+            ? 'backward'
+            : 'fade';
+      transitionViewGroup('root', [authEl, mainEl], targetEl, {
+        direction: options.direction ?? defaultDir,
+        animate: options.animate ?? true,
+        scrollTop: prev !== target,
+        onBeforeShow: options.onBeforeShow,
+      });
     }
 
     async function api<T = Record<string, unknown>>(
@@ -747,11 +937,37 @@ Astro.response.headers.set('Expires', '0');
         `<strong>📆 下週調查</strong>：<code>${escapeHtml(timeMeta.nextWeekRange)}</code>`;
     }
 
-    function setProjectView(view: 'list' | 'detail' | 'form') {
+    const PROJECT_VIEW_DEPTH: Record<'list' | 'detail' | 'form', number> = {
+      list: 0,
+      detail: 1,
+      form: 2,
+    };
+
+    function setProjectView(
+      view: 'list' | 'detail' | 'form',
+      animate = true,
+      direction?: PageTransitionDirection
+    ) {
+      const prev = state.projView;
       state.projView = view;
-      $('proj-list-view').classList.toggle('hidden', view !== 'list');
-      $('proj-detail-view').classList.toggle('hidden', view !== 'detail');
-      $('proj-form-view').classList.toggle('hidden', view !== 'form');
+      const viewMap = {
+        list: $('proj-list-view'),
+        detail: $('proj-detail-view'),
+        form: $('proj-form-view'),
+      };
+      const inferredDir: PageTransitionDirection =
+        PROJECT_VIEW_DEPTH[view] > PROJECT_VIEW_DEPTH[prev]
+          ? 'forward'
+          : PROJECT_VIEW_DEPTH[view] < PROJECT_VIEW_DEPTH[prev]
+            ? 'backward'
+            : 'fade';
+      const shouldAnimate = animate && prev !== view;
+
+      transitionViewGroup('projects', Object.values(viewMap), viewMap[view], {
+        direction: direction ?? inferredDir,
+        animate: shouldAnimate,
+        scrollTop: shouldAnimate,
+      });
     }
 
     function renderMemberChips(names: string[], emptyText = '（未設定）'): string {
@@ -847,7 +1063,6 @@ Astro.response.headers.set('Expires', '0');
       if (clearStatus) $('proj-detail-status').textContent = '';
       renderProjectDetail(proj);
       setProjectView('detail');
-      window.scrollTo(0, 0);
       await refreshDistribution();
     }
 
@@ -1323,44 +1538,76 @@ Astro.response.headers.set('Expires', '0');
     }
 
     function switchMainSection(
-      target: 'home' | 'notice' | 'projects' | 'manpower' | 'chat' | 'account'
+      target: 'home' | 'notice' | 'projects' | 'manpower' | 'chat' | 'account',
+      animate = true
     ) {
+      const prev = state.activeSection;
       state.activeSection = target;
       const isHome = target === 'home';
-      const isNotice = target === 'notice';
+      const wasHome = prev === 'home';
       const isProj = target === 'projects';
       const isMan = target === 'manpower';
       const isChat = target === 'chat';
       const isAcc = target === 'account';
 
-      $('section-home').classList.toggle('hidden', !isHome);
-      $('section-notice').classList.toggle('hidden', !isNotice);
-      $('section-projects').classList.toggle('hidden', !isProj);
-      $('section-manpower').classList.toggle('hidden', !isMan);
-      $('section-chat').classList.toggle('hidden', !isChat);
-      $('section-account').classList.toggle('hidden', !isAcc);
+      const sectionMap = {
+        home: $('section-home'),
+        notice: $('section-notice'),
+        projects: $('section-projects'),
+        manpower: $('section-manpower'),
+        chat: $('section-chat'),
+        account: $('section-account'),
+      };
 
-      $('subpage-topbar').classList.toggle('hidden', isHome);
-      if (!isHome) {
-        $('subpage-title').textContent = SECTION_TITLES[target];
-      }
+      const direction: PageTransitionDirection =
+        wasHome && !isHome ? 'forward' : !wasHome && isHome ? 'backward' : 'fade';
+      const shouldAnimate = animate && prev !== target;
 
-      if (isProj) {
-        setProjectView('list');
-      }
-      if (isMan) {
-        setManpowerView('menu');
-      }
-      if (isChat && state.user) {
-        openTeamChat();
-      }
-      if (isAcc && state.user?.role === 'admin') {
-        loadAdminUsers();
-      }
-      window.scrollTo(0, 0);
+      transitionViewGroup('main', Object.values(sectionMap), sectionMap[target], {
+        direction,
+        animate: shouldAnimate,
+        scrollTop: true,
+        onBeforeLeave: () => {
+          const topbar = $('subpage-topbar');
+          if (isHome && !topbar.classList.contains('hidden')) {
+            topbar.classList.remove(...TOPBAR_ANIM_CLASSES);
+            void topbar.offsetWidth;
+            topbar.classList.add('page-topbar-leave');
+          }
+        },
+        onBeforeShow: () => {
+          if (isHome) {
+            setSubpageTopbarVisible(false, false);
+          } else {
+            const topbarWasHidden = $('subpage-topbar').classList.contains('hidden');
+            setSubpageTopbarVisible(true, shouldAnimate && topbarWasHidden);
+            setSubpageTitle(SECTION_TITLES[target], shouldAnimate && !topbarWasHidden);
+          }
+          if (isProj) {
+            setProjectView('list', false);
+          }
+          if (isMan) {
+            setManpowerView('menu', false);
+          }
+        },
+        onAfterShow: () => {
+          if (isChat && state.user) {
+            openTeamChat();
+          }
+          if (isAcc && state.user?.role === 'admin') {
+            loadAdminUsers();
+          }
+        },
+      });
     }
 
-    async function loadBootstrap(initial = false) {
+    async function loadBootstrap(
+      initial = false,
+      rootTransition: { animate?: boolean; direction?: PageTransitionDirection } = {
+        animate: true,
+        direction: 'fade',
+      }
+    ) {
       const params = new URLSearchParams({
         category: state.catFilter,
         weekType: state.overviewWeekType,
@@ -1369,8 +1616,7 @@ Astro.response.headers.set('Expires', '0');
       });
       const res = await api<any>(`/api/bootstrap?${params.toString()}`);
       if (!res.ok) {
-        $('auth-box').classList.remove('hidden');
-        $('main-box').classList.add('hidden');
+        setRootView('auth', rootTransition);
         return false;
       }
 
@@ -1382,9 +1628,6 @@ Astro.response.headers.set('Expires', '0');
       if (res.profiles && typeof res.profiles === 'object') {
         state.profiles = res.profiles;
       }
-
-      $('auth-box').classList.add('hidden');
-      $('main-box').classList.remove('hidden');
 
       renderHeaderInfo();
 
@@ -1423,6 +1666,8 @@ Astro.response.headers.set('Expires', '0');
         }
       }
 
+      setRootView('main', rootTransition);
+
       return true;
     }
 
@@ -1456,9 +1701,9 @@ Astro.response.headers.set('Expires', '0');
 
       $('auth-status').textContent = res.message || '';
       showToast(res.message || '登入成功');
-      await loadBootstrap(true);
-      switchMainSection('home');
-      setProjectView('list');
+      switchMainSection('home', false);
+      setProjectView('list', false);
+      await loadBootstrap(true, { animate: true, direction: 'forward' });
       startSyncTimer();
     }
 
@@ -1477,10 +1722,14 @@ Astro.response.headers.set('Expires', '0');
       if (state.syncTimer) clearInterval(state.syncTimer);
       disconnectChatWebSocket();
       updateChatUnreadBadge(0);
-      switchMainSection('home');
-      $('auth-box').classList.remove('hidden');
-      $('main-box').classList.add('hidden');
       $('auth-status').textContent = '';
+      setRootView('auth', {
+        animate: true,
+        direction: 'backward',
+        onBeforeShow: () => {
+          switchMainSection('home', false);
+        },
+      });
     });
 
     $('btn-save-todo').addEventListener('click', async () => {
@@ -1645,7 +1894,6 @@ Astro.response.headers.set('Expires', '0');
     $('btn-detail-back').addEventListener('click', () => {
       $('proj-detail-status').textContent = '';
       setProjectView('list');
-      window.scrollTo(0, 0);
     });
 
     document.querySelectorAll<HTMLInputElement>('input[name="dist-week"]').forEach((el) => {
@@ -1657,13 +1905,13 @@ Astro.response.headers.set('Expires', '0');
 
     $('btn-refresh-dist').addEventListener('click', refreshDistribution);
 
-    $('btn-go-new-proj').addEventListener('click', async () => {
-      await loadBootstrap(false);
+    $('btn-go-new-proj').addEventListener('click', () => {
       if ($<HTMLInputElement>('edit-proj-id').value.trim()) {
         applyProjectForm(state.members, {}, '➕ 新增專案 / 企劃');
       }
-      setProjectView('form');
       $('proj-form-status').textContent = '';
+      setProjectView('form');
+      loadBootstrap(false).catch(() => {});
     });
 
     $('btn-back-list').addEventListener('click', () => {
@@ -1779,20 +2027,47 @@ Astro.response.headers.set('Expires', '0');
     });
 
     // Manpower & Availability handlers
-    function setManpowerView(view: 'menu' | 'overview' | 'form') {
+    const MANPOWER_VIEW_DEPTH: Record<'menu' | 'overview' | 'form', number> = {
+      menu: 0,
+      overview: 1,
+      form: 1,
+    };
+
+    function setManpowerView(
+      view: 'menu' | 'overview' | 'form',
+      animate = true,
+      direction?: PageTransitionDirection
+    ) {
+      const prev = state.manpowerView;
       state.manpowerView = view;
-      $('manpower-menu-view').classList.toggle('hidden', view !== 'menu');
-      $('manpower-overview-view').classList.toggle('hidden', view !== 'overview');
-      $('manpower-form-view').classList.toggle('hidden', view !== 'form');
-      if (state.activeSection === 'manpower') {
-        const titles: Record<'menu' | 'overview' | 'form', string> = {
-          menu: '👥 當週人力與調查表',
-          overview: '📊 人力一覽表',
-          form: '📝 填寫調查表',
-        };
-        $('subpage-title').textContent = titles[view];
-      }
-      window.scrollTo(0, 0);
+      const viewMap = {
+        menu: $('manpower-menu-view'),
+        overview: $('manpower-overview-view'),
+        form: $('manpower-form-view'),
+      };
+      const titles: Record<'menu' | 'overview' | 'form', string> = {
+        menu: '👥 當週人力與調查表',
+        overview: '📊 人力一覽表',
+        form: '📝 填寫調查表',
+      };
+      const inferredDir: PageTransitionDirection =
+        MANPOWER_VIEW_DEPTH[view] > MANPOWER_VIEW_DEPTH[prev]
+          ? 'forward'
+          : MANPOWER_VIEW_DEPTH[view] < MANPOWER_VIEW_DEPTH[prev]
+            ? 'backward'
+            : 'fade';
+      const shouldAnimate = animate && prev !== view;
+
+      transitionViewGroup('manpower', Object.values(viewMap), viewMap[view], {
+        direction: direction ?? inferredDir,
+        animate: shouldAnimate,
+        scrollTop: shouldAnimate,
+        onBeforeShow: () => {
+          if (state.activeSection === 'manpower') {
+            setSubpageTitle(titles[view], shouldAnimate);
+          }
+        },
+      });
     }
 
     async function loadOverviewAvailability() {

@@ -2144,3 +2144,204 @@ td.wrap-cell {
     flex: none;
   }
 }
+
+/* Page & view transition animations */
+.page-anim-enter-forward {
+  animation: pageEnterForward 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.page-anim-leave-forward {
+  animation: pageLeaveForward 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.page-anim-enter-backward {
+  animation: pageEnterBackward 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.page-anim-leave-backward {
+  animation: pageLeaveBackward 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.page-anim-enter-fade {
+  animation: pageEnterFade 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.page-anim-leave-fade {
+  animation: pageLeaveFade 0.13s cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.page-topbar-enter {
+  animation: topbarEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.page-topbar-leave {
+  animation: topbarLeave 0.14s cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.page-title-swap {
+  animation: titleSwap 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tactile press feedback on page navigation buttons */
+.home-nav-card:active:not(:disabled),
+.proj-item-btn:active:not(:disabled),
+.manpower-entry-btn:active:not(:disabled),
+.btn-back-home:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.chat-lightbox:not(.hidden) {
+  animation: lightboxFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.chat-lightbox:not(.hidden) img {
+  animation: lightboxZoomIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pageEnterForward {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pageLeaveForward {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0) scale(0.99);
+  }
+}
+
+@keyframes pageEnterBackward {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pageLeaveBackward {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0) scale(0.99);
+  }
+}
+
+@keyframes pageEnterFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pageLeaveFade {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes topbarEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes topbarLeave {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes titleSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lightboxFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lightboxZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-anim-enter-forward,
+  .page-anim-leave-forward,
+  .page-anim-enter-backward,
+  .page-anim-leave-backward,
+  .page-anim-enter-fade,
+  .page-anim-leave-fade,
+  .page-topbar-enter,
+  .page-topbar-leave,
+  .page-title-swap,
+  .chat-lightbox:not(.hidden),
+  .chat-lightbox:not(.hidden) img {
+    animation: none !important;
+    transition: none !important;
+  }
+}
